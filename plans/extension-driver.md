@@ -3,8 +3,8 @@
 ## Problem
 
 `trainee` drives a training course page with Playwright over the Chrome DevTools
-Protocol. On managed hosts that mandate a single approved browser (Prisma Access
-Browser / Talon), CDP is not available:
+Protocol. On hosts that mandate a single approved browser, and that browser
+rejects developer command-line options, CDP is not available:
 
 - `--remote-debugging-port` and `--remote-debugging-pipe` are stripped from the
   command line before Chromium starts, and the browser shows
@@ -35,10 +35,10 @@ and never involved the browser.
 flowchart LR
     subgraph host["Managed host"]
         direction TB
-        PAB["Prisma Access Browser"]
+        BROWSER["Approved browser"]
         CS["content.js<br/>every frame"]
         SW["sw.js<br/>service worker"]
-        PAB --> CS
+        BROWSER --> CS
         CS -- "runtime port" --> SW
     end
 
@@ -141,7 +141,7 @@ answering, video probing, page advancement, and screenshots.
 Out of scope (documented, not implemented):
 
 - tab audio via `chrome.tabCapture` replacing the Core Audio process tap;
-- selecting among multiple PAB windows;
+- selecting among multiple browser windows;
 - shadow DOM and closed shadow roots;
 - any mutation inside cross-origin frames the extension is not allowed to run in.
 

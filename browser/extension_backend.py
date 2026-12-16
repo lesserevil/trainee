@@ -21,7 +21,8 @@ _EXTENSION_INSTRUCTIONS = """
 {bars}
   Extension driver: trainee will not launch a browser.
 
-  1. Open the approved browser (Prisma Access Browser).
+  1. Open the browser you use for training (the one that does not
+     accept developer command-line options).
   2. Load this directory as an unpacked extension if it is not installed yet:
        {extension_dir}
   3. Open the course in a tab and leave it in front when you are ready.

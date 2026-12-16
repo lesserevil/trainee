@@ -133,10 +133,10 @@ chrome.storage.local.set({ bridgePorts: [9300] });
 ```mermaid
 flowchart LR
     subgraph host["Managed host"]
-        PAB["Approved browser"]
+        BROWSER["Approved browser"]
         CS["content.js<br/>every frame"]
         SW["sw.js<br/>service worker"]
-        PAB --> CS
+        BROWSER --> CS
         CS -- "runtime port" --> SW
     end
     subgraph py["trainee"]
