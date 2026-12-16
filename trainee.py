@@ -17,6 +17,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from browser.backend import create_backend
+from browser.extension_bridge import ExtensionUnavailable
+from browser.probe import format_report, probe_backend
 from config import (
     DEFAULT_DRIVER,
     DEFAULT_EXTENSION_PORT,
@@ -223,6 +225,17 @@ async def run(url: str, config: Config) -> None:
     print("=" * 60)
 
 
+async def probe(url: str, config: Config) -> None:
+    """Connect to the page driver, report what it can see, and disconnect."""
+    backend = create_backend(config)
+    try:
+        await backend.start(url)
+        report = await probe_backend(backend, config.screenshot_quality)
+    finally:
+        await backend.stop()
+    print(format_report(report))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="trainee — AI-powered course taker",
@@ -230,8 +243,16 @@ def main() -> None:
     )
     parser.add_argument(
         "--url",
-        required=True,
-        help="URL of the training course to take",
+        required=False,
+        help="URL of the training course to take (optional with --probe)",
+    )
+    parser.add_argument(
+        "--probe",
+        action="store_true",
+        help=(
+            "Connect to the page driver, report whether a screenshot, quiz, and "
+            "video are visible, then exit"
+        ),
     )
     parser.add_argument(
         "--model",
@@ -353,7 +374,17 @@ def main() -> None:
         knowledge_base_file=args.knowledge_file,
     )
 
-    asyncio.run(run(args.url, config))
+    if not args.url and not args.probe:
+        parser.error("--url is required unless --probe is given")
+
+    try:
+        if args.probe:
+            asyncio.run(probe(args.url or "", config))
+            return
+        asyncio.run(run(args.url, config))
+    except ExtensionUnavailable as error:
+        print(f"\n[trainee] {error}")
+        raise SystemExit(2) from error
 
 
 if __name__ == "__main__":

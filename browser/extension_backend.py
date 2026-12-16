@@ -87,7 +87,8 @@ class ExtensionBackend:
                 break
         if match is None and ordered:
             match = ordered[0]
-            print("[extension] No tab matched the course URL — using the top-most tab.")
+            if wanted_host:
+                print("[extension] No tab matched the course URL — using the top-most tab.")
         if match is None:
             print("[extension] No tab registered yet; capturing the active tab.")
             return

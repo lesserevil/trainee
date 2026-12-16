@@ -25,6 +25,30 @@ Once an organization approves it, the same directory can be packed as a CRX and
 force-installed through the browser's extension policy; no code changes are
 required.
 
+## Verify the setup first
+
+`--probe` connects to the extension, reports what it can see, and exits without
+loading the model or capturing audio:
+
+```bash
+trainee --driver extension --probe
+# or, to check a specific tab:
+trainee --driver extension --probe --url "https://lms.example/course/module1"
+```
+
+```text
+Probe results
+  capture : 1280x800, 23004 bytes, mean 214.3, stddev 46.8
+  blank   : no
+  quiz    : none detected on this page
+  video   : none
+```
+
+`blank : YES` means the browser returned a near-uniform frame — a capture policy
+is blocking screenshots, and only the DOM/audio paths will work. `capture :
+unavailable` means no frame came back at all: check that the target tab is open
+and active.
+
 ## Running
 
 ```bash

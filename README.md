@@ -129,6 +129,7 @@ agent uses to answer quizzes.
 | `--api-max-tokens` | `1024` | Maximum response tokens for hosted model calls |
 | `--interval` | `3.0` | Screenshot interval in seconds |
 | `--whisper-model` | `small` | Pre-downloaded Whisper model size |
+| `--probe` | `False` | Connect to the page driver, report whether a screenshot, quiz, and video are visible, then exit |
 | `--driver` | `playwright` | `playwright` launches its own browser; `extension` drives an already-running browser through the trainee bridge extension. See [docs/extension-driver.md](docs/extension-driver.md) |
 | `--extension-port` | `8917` | Local port the extension connects back to |
 | `--extension-timeout` | `300` | Seconds to wait for the extension to connect |
@@ -196,6 +197,13 @@ over a local WebSocket, so no DevTools endpoint is needed.
 # 1. In the approved browser: extensions page -> Developer mode -> Load unpacked -> extension/
 # 2. Open the course, then:
 trainee --url "https://example.com/course/module1" --driver extension
+```
+
+Check the setup before a full run — this connects, reports what it can see, and
+exits without loading the model or capturing audio:
+
+```bash
+trainee --driver extension --probe
 ```
 
 `trainee` prints the exact extension directory to load and waits for the
