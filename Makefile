@@ -1,9 +1,7 @@
-# BEGIN OOMPAH PROJECT BOOTSTRAP v:1
 # Project Makefile.
 #
 # Targets are documented inline with `## ` comments so `make help` stays
 # current as this file is customized.
-# END OOMPAH PROJECT BOOTSTRAP
 
 .DEFAULT_GOAL := help
 
@@ -23,12 +21,6 @@ init: ## Initialize local repo prerequisites.
 		git init; \
 	else \
 		echo "[init] git: already initialized"; \
-	fi; \
-	if command -v oompah >/dev/null 2>&1; then \
-		echo "[init] oompah: $$(oompah --help >/dev/null 2>&1 && echo installed)"; \
-	else \
-		echo "[init] oompah CLI not found. Install with:"; \
-		echo "       uv tool install git+https://github.com/lesserevil/oompah"; \
 	fi
 
 setup: init ## Install trainee, browser/audio prerequisites, and required models.
