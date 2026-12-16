@@ -84,6 +84,45 @@ class ExtensionBackendLifecycleTest(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(bridge.calls[-1], ("set_target", {"tabId": 3}))
 
+    async def test_start_uses_an_open_tab_when_no_frame_is_registered(self) -> None:
+        # The tab existed before the extension was installed, so no content
+        # script has registered yet; the worker injects one on set_target.
+        bridge = FakeBridge(
+            replies={
+                "tabs": {
+                    "frames": [],
+                    "tabs": [
+                        {"tabId": 11, "url": "https://lms.example/module/1", "active": True},
+                        {"tabId": 12, "url": "https://mail.example/", "active": False},
+                    ],
+                },
+                "set_target": {"tabId": 11, "frames": 2},
+            }
+        )
+        backend = ExtensionBackend(_config(), bridge=bridge)
+
+        await backend.start("https://lms.example/module/1")
+
+        self.assertEqual(bridge.calls[-1], ("set_target", {"tabId": 11}))
+
+    async def test_start_falls_back_to_the_active_tab(self) -> None:
+        bridge = FakeBridge(
+            replies={
+                "tabs": {
+                    "frames": [],
+                    "tabs": [
+                        {"tabId": 21, "url": "https://a.example/", "active": False},
+                        {"tabId": 22, "url": "https://b.example/", "active": True},
+                    ],
+                },
+            }
+        )
+        backend = ExtensionBackend(_config(), bridge=bridge)
+
+        await backend.start("https://unrelated.example/course")
+
+        self.assertEqual(bridge.calls[-1], ("set_target", {"tabId": 22}))
+
     async def test_start_tolerates_missing_tabs(self) -> None:
         bridge = FakeBridge(replies={"tabs": {"frames": []}})
         backend = ExtensionBackend(_config(), bridge=bridge)

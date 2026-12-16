@@ -7,6 +7,11 @@
 (() => {
   "use strict";
 
+  // The worker injects this file on demand into tabs that were already open
+  // when the extension was installed, so guard against double registration.
+  if (window.__traineeBridgeLoaded) return;
+  window.__traineeBridgeLoaded = true;
+
   const QUIZ_SELECTORS = [
     // Standard HTML form controls
     "input[type='radio']",

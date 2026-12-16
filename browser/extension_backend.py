@@ -72,34 +72,49 @@ class ExtensionBackend:
     async def select_target(self, url: str) -> None:
         """Point the extension at the tab whose URL matches the course URL."""
         try:
-            frames = (await self.bridge.request("tabs")).get("frames", [])
+            listing = await self.bridge.request("tabs")
         except (ExtensionError, ExtensionUnavailable) as error:
             print(f"[extension] Could not list browser tabs: {error}")
             return
 
+        frames = listing.get("frames") or []
+        tabs = listing.get("tabs") or []
         wanted_host = urlparse(url).netloc
-        ordered = sorted(frames, key=lambda frame: not frame.get("top"))
+
+        # Prefer a tab that already runs the content script, then any open tab,
+        # then the active tab. The worker injects the content script on demand.
+        candidates: list[dict] = []
+        for frame in sorted(frames, key=lambda item: not item.get("top")):
+            if frame.get("tabId") is not None:
+                candidates.append({"tabId": frame["tabId"], "url": frame.get("url", "")})
+        candidates.extend({"tabId": tab["tabId"], "url": tab.get("url", "")} for tab in tabs)
+
         match = None
-        for frame in ordered:
-            frame_url = frame.get("url") or ""
-            if wanted_host and wanted_host in frame_url:
-                match = frame
-                break
-        if match is None and ordered:
-            match = ordered[0]
-            if wanted_host:
-                print("[extension] No tab matched the course URL — using the top-most tab.")
+        if wanted_host:
+            match = next(
+                (item for item in candidates if wanted_host in (item["url"] or "")),
+                None,
+            )
+            if match is None and candidates:
+                print("[extension] No tab matched the course URL — using the active tab.")
         if match is None:
-            print("[extension] No tab registered yet; capturing the active tab.")
+            active = next((tab for tab in tabs if tab.get("active")), None)
+            match = active or (candidates[0] if candidates else None)
+        if match is None:
+            print("[extension] No browser tab is available to watch.")
             return
 
-        self._tab_id = match.get("tabId")
+        self._tab_id = match["tabId"]
         try:
-            await self.bridge.request("set_target", tabId=self._tab_id)
+            result = await self.bridge.request("set_target", tabId=self._tab_id)
         except (ExtensionError, ExtensionUnavailable) as error:
             print(f"[extension] Could not select target tab: {error}")
             return
-        print(f"[extension] Watching tab {self._tab_id}: {match.get('url', '')}")
+        frame_count = result.get("frames") if isinstance(result, dict) else None
+        print(
+            f"[extension] Watching tab {self._tab_id}: {match['url']}"
+            + (f" ({frame_count} frame(s))" if frame_count is not None else "")
+        )
 
     # -- observation ---------------------------------------------------------
 

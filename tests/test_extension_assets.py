@@ -41,6 +41,13 @@ class ManifestTest(unittest.TestCase):
         ):
             self.assertTrue((EXTENSION_DIR / name).is_file(), f"{name} is missing")
 
+    def test_can_inject_the_content_script_on_demand(self) -> None:
+        self.assertIn("scripting", MANIFEST["permissions"])
+        self.assertIn("chrome.scripting.executeScript", SW_JS)
+        self.assertIn('files: ["content.js"]', SW_JS)
+        # Injecting twice must not register two ports for one frame.
+        self.assertIn("__traineeBridgeLoaded", CONTENT_JS)
+
     def test_does_not_request_the_debugger_permission(self) -> None:
         for permission in MANIFEST["permissions"]:
             self.assertNotIn("debugger", permission.lower())

@@ -5,8 +5,8 @@
 // register here over a runtime port and answer DOM calls relayed to them.
 const DEFAULT_BRIDGE_PORTS = [8917, 8918, 8919, 8920, 8921];
 let bridgePorts = DEFAULT_BRIDGE_PORTS.slice();
-const RECONNECT_MIN_MS = 500;
-const RECONNECT_MAX_MS = 5000;
+const RECONNECT_MIN_MS = 2000;
+const RECONNECT_MAX_MS = 30000;
 const CALL_TIMEOUT_MS = 15000;
 const KEEPALIVE_ALARM = "trainee-keepalive";
 
@@ -16,6 +16,7 @@ const pendingCalls = new Map(); // callId -> {resolve, timer}
 let socket = null;
 let bridgePortIndex = 0;
 let reconnectDelay = RECONNECT_MIN_MS;
+let connectFailures = 0;
 let reconnectTimer = null;
 let nextCallId = 1;
 let targetTabId = null;
@@ -72,6 +73,7 @@ function connectSocket() {
 
   candidate.onopen = () => {
     reconnectDelay = RECONNECT_MIN_MS;
+    connectFailures = 0;
     send({
       event: "ready",
       version: chrome.runtime.getManifest().version,
@@ -92,7 +94,15 @@ function connectSocket() {
 
   candidate.onclose = () => {
     if (socket === candidate) socket = null;
-    bridgePortIndex += 1;
+    connectFailures += 1;
+    // Only lengthen the wait after a full pass over the port list, so a bridge
+    // on a fallback port is still found quickly.
+    if (connectFailures % bridgePorts.length === 0) {
+      reconnectDelay = Math.min(reconnectDelay * 2, RECONNECT_MAX_MS);
+      console.debug(
+        `[trainee] bridge not reachable; retrying every ${Math.round(reconnectDelay / 1000)}s`,
+      );
+    }
     scheduleReconnect();
   };
 
@@ -147,6 +157,49 @@ function callFrame(frameKey, method, params) {
   });
 }
 
+function framesForTab(tabId) {
+  const found = [];
+  for (const [frameKey, entry] of frames) {
+    if (entry.tabId === tabId) found.push({ frameKey, entry });
+  }
+  return found;
+}
+
+async function listTabs() {
+  const tabs = await chrome.tabs.query({});
+  return tabs
+    .filter(
+      (tab) => typeof tab.id === "number" && /^(https?|file):/.test(tab.url || ""),
+    )
+    .map((tab) => ({
+      tabId: tab.id,
+      url: tab.url || "",
+      title: tab.title || "",
+      active: Boolean(tab.active),
+      windowId: tab.windowId,
+    }));
+}
+
+// Tabs that were open before the extension was installed have no content
+// script, so inject one on demand instead of asking the user to reload.
+async function ensureFrames(tabId) {
+  if (typeof tabId !== "number") return;
+  if (framesForTab(tabId).length > 0) return;
+  try {
+    await chrome.scripting.executeScript({
+      target: { tabId, allFrames: true },
+      files: ["content.js"],
+    });
+  } catch (error) {
+    // Not injectable: chrome:// pages, the PDF viewer, disallowed hosts.
+    return;
+  }
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    if (framesForTab(tabId).length > 0) return;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
+
 async function broadcast(method, params, tabId) {
   const collect = (wantedTabId) => {
     const found = [];
@@ -156,6 +209,8 @@ async function broadcast(method, params, tabId) {
     }
     return found;
   };
+
+  if (typeof tabId === "number") await ensureFrames(tabId);
 
   let targets = collect(tabId);
   if (targets.length === 0 && typeof tabId === "number") {
@@ -277,10 +332,17 @@ async function dispatch(message) {
       case "ping":
         return { ok: true, result: { pong: true } };
       case "tabs":
-        return { ok: true, result: { frames: describeFrames() } };
+        return {
+          ok: true,
+          result: { frames: describeFrames(), tabs: await listTabs() },
+        };
       case "set_target":
         targetTabId = message.params && message.params.tabId;
-        return { ok: true, result: { tabId: targetTabId } };
+        await ensureFrames(targetTabId);
+        return {
+          ok: true,
+          result: { tabId: targetTabId, frames: framesForTab(targetTabId).length },
+        };
       case "capture":
         return await capture(message.params || {});
       case "detect_quiz":
