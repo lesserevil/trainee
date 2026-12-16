@@ -14,7 +14,9 @@ previous one so a reloaded browser or extension does not wedge the bridge.
 from __future__ import annotations
 
 import asyncio
+import errno
 import json
+import subprocess
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -24,6 +26,11 @@ DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8917
 DEFAULT_REQUEST_TIMEOUT = 20.0
 DEFAULT_CONNECT_TIMEOUT = 300.0
+PORT_IN_USE_HINT = (
+    'another trainee session is probably still running. Finish it ("Finish run" in '
+    "the extension popup, press Enter in its terminal, or create the stop file), or "
+    "start this run on a different port with --extension-port."
+)
 MAX_MESSAGE_BYTES = 16 * 1024 * 1024  # base64 JPEG frames travel over this socket
 
 
@@ -33,6 +40,27 @@ class ExtensionUnavailable(RuntimeError):
 
 class ExtensionError(RuntimeError):
     """The extension reported a failure, or did not answer in time."""
+
+
+def port_holder(port: int) -> str | None:
+    """Best-effort description of the process listening on ``port``."""
+    try:
+        result = subprocess.run(
+            ["lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    lines = [line for line in result.stdout.splitlines() if line.strip()]
+    if len(lines) < 2:
+        return None
+    fields = lines[1].split()
+    if len(fields) < 2:
+        return None
+    return f"{fields[0]}, pid {fields[1]}"
 
 
 @dataclass
@@ -72,14 +100,23 @@ class ExtensionBridge:
     async def start(self) -> None:
         """Bind the bridge port and begin accepting extension connections."""
         self._closed = False
-        self._server = await serve(
-            self._handle_connection,
-            self.host,
-            self.port,
-            max_size=MAX_MESSAGE_BYTES,
-            ping_interval=20,
-            ping_timeout=20,
-        )
+        try:
+            self._server = await serve(
+                self._handle_connection,
+                self.host,
+                self.port,
+                max_size=MAX_MESSAGE_BYTES,
+                ping_interval=20,
+                ping_timeout=20,
+            )
+        except OSError as error:
+            if error.errno != errno.EADDRINUSE:
+                raise
+            holder = port_holder(self.port)
+            detail = f" ({holder})" if holder else ""
+            raise ExtensionUnavailable(
+                f"port {self.port} is already in use{detail}: {PORT_IN_USE_HINT}"
+            ) from error
         print(f"[bridge] Listening for the browser extension on ws://{self.host}:{self.port}")
 
     async def stop(self) -> None:

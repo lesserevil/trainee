@@ -96,21 +96,20 @@ NEXT_PAGE = """<!doctype html>
 """
 
 
-# The extension dials these ports by default; the test must listen on one of
-# them (sw.js also honours chrome.storage.local bridgePorts overrides).
-BRIDGE_PORTS = (8917, 8918, 8919, 8920, 8921)
+# The test browser's extension dials these ports in order, so the test must own
+# the first one: otherwise it connects to whatever else is listening there (for
+# example a real trainee session) and the bridge under test never sees it.
+BRIDGE_PORT = 8917
 
 
-def _free_bridge_port() -> int | None:
-    for port in BRIDGE_PORTS:
-        with socket.socket() as sock:
-            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            try:
-                sock.bind(("127.0.0.1", port))
-            except OSError:
-                continue
-            return port
-    return None
+def _can_own_bridge_port() -> bool:
+    with socket.socket() as sock:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            sock.bind(("127.0.0.1", BRIDGE_PORT))
+        except OSError:
+            return False
+    return True
 
 
 class _QuietHandler(http.server.SimpleHTTPRequestHandler):
@@ -158,10 +157,12 @@ class ExtensionRoundTripTest(unittest.IsolatedAsyncioTestCase):
         self.page = self.context.pages[0] if self.context.pages else await self.context.new_page()
         await self.page.goto(f"{self.base_url}/quiz.html")
 
-        port = _free_bridge_port()
-        if port is None:
-            self.skipTest("no port in the extension's default range is free")
-        self.bridge = ExtensionBridge(port=port, request_timeout=20.0, connect_timeout=30.0)
+        if not _can_own_bridge_port():
+            self.skipTest(
+                f"port {BRIDGE_PORT} is in use, so the test extension would connect "
+                "to that listener instead of this bridge"
+            )
+        self.bridge = ExtensionBridge(port=BRIDGE_PORT, request_timeout=20.0, connect_timeout=30.0)
         await self.bridge.start()
         self.backend = ExtensionBackend(
             Config(driver="extension", extension_connect_timeout=30.0),

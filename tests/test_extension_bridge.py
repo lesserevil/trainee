@@ -8,6 +8,7 @@ from browser.extension_bridge import (
     ExtensionBridge,
     ExtensionError,
     ExtensionUnavailable,
+    port_holder,
 )
 
 
@@ -127,6 +128,32 @@ class ExtensionBridgeTest(unittest.IsolatedAsyncioTestCase):
         await second.close()
         await first.close()
         self.client = None
+
+
+class PortConflictTest(unittest.IsolatedAsyncioTestCase):
+    async def test_busy_port_is_reported_with_guidance(self) -> None:
+        import socket
+
+        port = _free_port()
+        blocker = socket.socket()
+        blocker.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        blocker.bind(("127.0.0.1", port))
+        blocker.listen(1)
+        bridge = ExtensionBridge(port=port)
+        try:
+            with self.assertRaises(ExtensionUnavailable) as caught:
+                await bridge.start()
+        finally:
+            blocker.close()
+            await bridge.stop()
+
+        message = str(caught.exception)
+        self.assertIn(str(port), message)
+        self.assertIn("--extension-port", message)
+        self.assertIn("already in use", message)
+
+    async def test_port_holder_returns_none_for_a_free_port(self) -> None:
+        self.assertIsNone(port_holder(_free_port()))
 
 
 class ExtensionBridgeServerTest(unittest.IsolatedAsyncioTestCase):

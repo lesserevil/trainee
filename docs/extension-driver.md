@@ -160,6 +160,7 @@ The design notes, protocol table, and rationale live in
 | Symptom | Fix |
 |---------|-----|
 | `the browser extension did not connect within Ns` | Load `extension/` unpacked in the browser, then reopen or reload a tab so the content script starts |
+| `port 8917 is already in use (…, pid N): another trainee session is probably still running` | Finish that session (popup **Finish run**, Enter in its terminal, or the stop file) or run this one on another port with `--extension-port 8918` |
 | `Extension disconnected — waiting for it to reconnect` | The browser or its service worker restarted; it reconnects on its own once a tab is open |
 | `No tab matched the course URL` | Open the course in a tab, or pass the exact URL you are viewing to `--url` |
 | `Screenshot failed` | The tab is not visible/active, or a capture policy is blocking it |

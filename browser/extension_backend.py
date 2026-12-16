@@ -56,17 +56,17 @@ class ExtensionBackend:
     # -- lifecycle -----------------------------------------------------------
 
     async def start(self, url: str) -> None:
-        extension_dir = self.config.extension_dir
+        # Bind first: a port conflict should fail before printing setup steps.
+        self.bridge.on_event = self._handle_event
+        await self.bridge.start()
         print(
             _EXTENSION_INSTRUCTIONS.format(
                 bars="=" * 60,
-                extension_dir=extension_dir,
+                extension_dir=self.config.extension_dir,
                 host=self.config.extension_host,
                 port=self.config.extension_port,
             )
         )
-        self.bridge.on_event = self._handle_event
-        await self.bridge.start()
         self.info = await self.bridge.wait_for_extension(self.config.extension_connect_timeout)
         await self.select_target(url)
 
