@@ -24,6 +24,48 @@ MLX_WHISPER_FILES = (
     "weights.npz",
 )
 
+# Whisper invents phrases when handed silence ("you", "Thank you."). Chunks below
+# this RMS (float32 samples in [-1, 1]) are not transcribed at all.
+SILENCE_RMS_THRESHOLD = 0.0015
+
+# Known Whisper silence/noise outputs, compared case- and punctuation-insensitively.
+HALLUCINATIONS = frozenset(
+    {
+        "you",
+        "thank you",
+        "thanks",
+        "thanks for watching",
+        "thank you for watching",
+        "bye",
+        "bye bye",
+        "music",
+        "silence",
+        "subtitles by the amaraorg community",
+    }
+)
+
+
+def is_silent(audio_chunk: np.ndarray) -> bool:
+    """Return True when a chunk carries no usable signal."""
+    if audio_chunk is None or len(audio_chunk) == 0:
+        return True
+    samples = np.asarray(audio_chunk, dtype=np.float64)
+    rms = float(np.sqrt(np.mean(np.square(samples))))
+    return rms < SILENCE_RMS_THRESHOLD
+
+
+def clean_transcript(text: str) -> str:
+    """Normalise a transcript and drop known silence hallucinations."""
+    cleaned = " ".join((text or "").split())
+    if not cleaned:
+        return ""
+    normalized = cleaned.lower().strip(" .,!?:;\"'()[]")
+    if normalized in HALLUCINATIONS:
+        return ""
+    if len(normalized) < 2:
+        return ""
+    return cleaned
+
 
 def _mlx_runtime_available() -> bool:
     """Return whether a working MLX Whisper runtime is importable."""
@@ -137,8 +179,14 @@ class Transcriber:
         print(f"[transcriber] Using {self.backend_name} backend.")
 
     def transcribe_chunk(self, audio_chunk: np.ndarray) -> str:
-        """Transcribe a float32 numpy audio array sampled at 16 kHz."""
-        text = self._backend.transcribe_chunk(audio_chunk)
+        """Transcribe a float32 numpy audio array sampled at 16 kHz.
+
+        Silent chunks are skipped entirely (no model call, no hallucination) and
+        known silence outputs are dropped.
+        """
+        if is_silent(audio_chunk):
+            return ""
+        text = clean_transcript(self._backend.transcribe_chunk(audio_chunk))
         if text:
             print(f"\n[audio] {text}\n")
         return text

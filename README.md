@@ -168,6 +168,8 @@ knowledge/trainee-YYYYMMDD-HHMMSSZ.md
 
 The file is updated throughout the run. It includes:
 
+- a closing **Summary of Learnings** — what to remember from the course, written
+  by the model when the run finishes
 - run metadata, including URL, model backend, model ID, and status
 - the current quiz context that `trainee` sends to the model
 - the compressed course summary

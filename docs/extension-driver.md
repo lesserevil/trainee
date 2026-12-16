@@ -60,8 +60,8 @@ a commit that changes `extension/` without a bump.
 ## Finishing a run
 
 Click the extension's toolbar icon and press **Finish run**. That ends the run
-cleanly from the browser — the knowledge base is closed out and audio capture
-stops. Pressing Enter in the terminal, or creating the stop file, does the same
+cleanly from the browser — the model writes the closing "Summary of Learnings"
+into the knowledge base, the file is closed out, and audio capture stops. Pressing Enter in the terminal, or creating the stop file, does the same
 thing.
 
 ## Running

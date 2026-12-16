@@ -269,6 +269,15 @@ async def run(url: str, config: Config) -> None:
         raise
 
     finally:
+        if accumulator.has_content:
+            try:
+                learnings = await loop.run_in_executor(
+                    None, vlm.summarize_learnings, accumulator.get_summary()
+                )
+                accumulator.set_learnings(learnings)
+                print("[knowledge] Wrote the course learnings summary.")
+            except Exception as error:  # noqa: BLE001 - never fail a run on this
+                print(f"[knowledge] Could not write the learnings summary: {error}")
         accumulator.mark_finished(session_status)
         if audio_capture:
             audio_capture.stop()

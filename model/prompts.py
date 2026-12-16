@@ -40,3 +40,15 @@ CONTEXT_COMPRESSION_PROMPT = (
     "EXISTING SUMMARY:\n{existing}\n\n"
     "NEW CONTENT TO INCORPORATE:\n{new_content}"
 )
+
+LEARNINGS_PROMPT = (
+    "You are writing the closing summary of a completed training course, for the "
+    "learner's own notes.\n\n"
+    "Using only the course material below, summarise what the learner should "
+    "remember. Write 5 to 10 bullet points, one sentence each, grouped under "
+    "short headings when the material has clear sections. Prefer concrete rules, "
+    "thresholds, numbers, and required actions over restating the agenda. Do not "
+    "invent anything that is not in the material.\n\n"
+    "Course material:\n{context}\n\n"
+    "Answer with Markdown only, no preamble."
+)

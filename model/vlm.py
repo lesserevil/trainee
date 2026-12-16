@@ -13,10 +13,12 @@ Local auto-detection order (--backend auto):
   2. Apple Silicon macOS → mlx
   3. Fallback            → vllm (CPU mode)
 
-All backends expose the same three methods:
+All backends expose the same methods:
   describe_frame(base64_jpeg, prior_context) -> str
   answer_quiz(base64_jpeg, question, options, context) -> str
+  answer_free_text(base64_jpeg, question, context) -> str
   compress_context(existing_summary, new_content) -> str
+  summarize_learnings(context) -> str
 
 VLM calls are synchronous. Call from async code via asyncio.run_in_executor().
 """
@@ -32,6 +34,7 @@ from model.prompts import (
     CONTEXT_COMPRESSION_PROMPT,
     FRAME_DESCRIPTION_PROMPT,
     FREE_TEXT_ANSWER_PROMPT,
+    LEARNINGS_PROMPT,
     QUIZ_ANSWER_PROMPT,
 )
 
@@ -175,6 +178,18 @@ class _NVIDIAAPIBackend:
             ]
         )
 
+    def summarize_learnings(self, context: str) -> str:
+        """Write the closing "what to remember" summary for this course."""
+        prompt = LEARNINGS_PROMPT.format(context=context or "No course content captured.")
+        return self._chat(
+            [
+                {
+                    "role": "user",
+                    "content": [{"type": "text", "text": prompt}],
+                }
+            ]
+        )
+
 
 # ---------------------------------------------------------------------------
 # vLLM backend
@@ -262,6 +277,18 @@ class _VLLMBackend:
             existing=existing_summary or "None yet.",
             new_content=new_content,
         )
+        return self._chat(
+            [
+                {
+                    "role": "user",
+                    "content": [{"type": "text", "text": prompt}],
+                }
+            ]
+        )
+
+    def summarize_learnings(self, context: str) -> str:
+        """Write the closing "what to remember" summary for this course."""
+        prompt = LEARNINGS_PROMPT.format(context=context or "No course content captured.")
         return self._chat(
             [
                 {
@@ -420,6 +447,11 @@ class _MLXBackend:
         # Text-only: no image
         return self._generate(prompt, image=None)
 
+    def summarize_learnings(self, context: str) -> str:
+        """Write the closing "what to remember" summary for this course."""
+        prompt = LEARNINGS_PROMPT.format(context=context or "No course content captured.")
+        return self._generate(prompt, image=None)
+
 
 # ---------------------------------------------------------------------------
 # Public factory — the rest of the codebase only touches this
@@ -440,6 +472,7 @@ class VisionModel:
         vlm.describe_frame(b64, ctx)
         vlm.answer_quiz(b64, question, options, ctx)
         vlm.compress_context(old_summary, new_content)
+        vlm.summarize_learnings(context)
     """
 
     _instance: _NVIDIAAPIBackend | _VLLMBackend | _MLXBackend | None = None

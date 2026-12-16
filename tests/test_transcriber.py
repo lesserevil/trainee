@@ -7,11 +7,84 @@ from unittest.mock import Mock, patch
 import numpy as np
 
 from content.transcriber import (
+    SILENCE_RMS_THRESHOLD,
     Transcriber,
     _FasterWhisperBackend,
     _mlx_runtime_available,
     _MLXWhisperBackend,
+    clean_transcript,
+    is_silent,
 )
+
+
+class SilenceGateTest(unittest.TestCase):
+    def test_silent_chunk_is_detected(self) -> None:
+        self.assertTrue(is_silent(np.zeros(16000, dtype=np.float32)))
+
+    def test_quiet_noise_is_treated_as_silence(self) -> None:
+        rng = np.random.default_rng(0)
+        noise = (rng.standard_normal(16000) * (SILENCE_RMS_THRESHOLD / 4)).astype(np.float32)
+
+        self.assertTrue(is_silent(noise))
+
+    def test_speech_level_signal_is_not_silent(self) -> None:
+        tone = (0.2 * np.sin(np.linspace(0, 200 * np.pi, 16000))).astype(np.float32)
+
+        self.assertFalse(is_silent(tone))
+
+    def test_empty_chunk_is_silent(self) -> None:
+        self.assertTrue(is_silent(np.array([], dtype=np.float32)))
+
+
+class CleanTranscriptTest(unittest.TestCase):
+    def test_keeps_real_speech(self) -> None:
+        self.assertEqual(
+            clean_transcript("  Export control   applies.\n"),
+            "Export control applies.",
+        )
+
+    def test_drops_known_hallucinations(self) -> None:
+        for text in ("you", "You.", "Thank you.", "thanks for watching", "[Music]"):
+            self.assertEqual(clean_transcript(text), "", text)
+
+    def test_drops_single_characters(self) -> None:
+        self.assertEqual(clean_transcript("a"), "")
+
+    def test_empty_input(self) -> None:
+        self.assertEqual(clean_transcript(""), "")
+        self.assertEqual(clean_transcript(None), "")
+
+
+class TranscriberSilenceTest(unittest.TestCase):
+    def _transcriber_with_fake_backend(self) -> tuple[Transcriber, Mock]:
+        backend = Mock()
+        backend.name = "fake"
+        backend.transcribe_chunk.return_value = "you"
+        transcriber = Transcriber.__new__(Transcriber)
+        transcriber._model_size = "small"
+        transcriber._backend = backend
+        transcriber.backend_name = backend.name
+        return transcriber, backend
+
+    def test_silent_audio_never_reaches_the_model(self) -> None:
+        transcriber, backend = self._transcriber_with_fake_backend()
+
+        self.assertEqual(transcriber.transcribe_chunk(np.zeros(16000, dtype=np.float32)), "")
+        backend.transcribe_chunk.assert_not_called()
+
+    def test_hallucinated_text_is_dropped(self) -> None:
+        transcriber, backend = self._transcriber_with_fake_backend()
+        tone = (0.2 * np.sin(np.linspace(0, 200 * np.pi, 16000))).astype(np.float32)
+
+        self.assertEqual(transcriber.transcribe_chunk(tone), "")
+        backend.transcribe_chunk.assert_called_once()
+
+    def test_real_speech_is_returned(self) -> None:
+        transcriber, backend = self._transcriber_with_fake_backend()
+        backend.transcribe_chunk.return_value = "  Export control applies.  "
+        tone = (0.2 * np.sin(np.linspace(0, 200 * np.pi, 16000))).astype(np.float32)
+
+        self.assertEqual(transcriber.transcribe_chunk(tone), "Export control applies.")
 
 
 class TranscriberTest(unittest.TestCase):

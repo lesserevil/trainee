@@ -27,6 +27,7 @@ class ContextAccumulator:
         self._vlm = vlm
         self._compress_every = compress_every
         self._rolling_summary: str = ""  # Compressed summary of older frames
+        self._learnings: str = ""  # Closing "what to remember" summary
         self._recent_frames: list[str] = []  # Raw descriptions of recent frames
         self._transcripts: list[str] = []  # Recent uncompressed audio segments
         self._frame_history: list[tuple[int, str]] = []
@@ -97,6 +98,16 @@ class ContextAccumulator:
 
         return "\n\n".join(parts) if parts else "No course content captured yet."
 
+    def set_learnings(self, text: str) -> None:
+        """Store the closing summary of the course and flush the file."""
+        self._learnings = (text or "").strip()
+        self.write_knowledge_base()
+
+    @property
+    def has_content(self) -> bool:
+        """True once anything has been captured (frames or transcripts)."""
+        return bool(self._frame_count or self._transcript_history)
+
     def mark_finished(self, status: str = "finished") -> None:
         """Record the final session status and flush the knowledge base file."""
         self._status = status
@@ -143,6 +154,17 @@ class ContextAccumulator:
         for key, value in self._metadata.items():
             if value:
                 lines.append(f"- {key}: {value}")
+
+        if self._learnings:
+            lines.extend(
+                [
+                    "",
+                    "## Summary of Learnings",
+                    "",
+                    self._learnings,
+                    "",
+                ]
+            )
 
         lines.extend(
             [

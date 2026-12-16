@@ -29,7 +29,8 @@ The first capture run displays macOS's system-audio recording permission prompt
 for `trainee Audio Capture`. The user must allow it before narration can be
 captured.
 
-Each run writes a live Markdown knowledge base under `knowledge/` by default.
+Each run writes a live Markdown knowledge base under `knowledge/` by default,
+and finishes with a "Summary of Learnings" section written by the model.
 That generated directory is ignored by git and is meant for live quiz inspection
 and post-run review.
 
