@@ -169,12 +169,6 @@ class ContextAccumulator:
         lines.extend(
             [
                 "",
-                "## Current Quiz Context",
-                "",
-                "This is the context trainee currently uses when answering quizzes.",
-                "",
-                self.get_summary(),
-                "",
                 "## Compressed Course Summary",
                 "",
                 self._rolling_summary or "No compressed course summary yet.",

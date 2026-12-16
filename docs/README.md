@@ -30,9 +30,11 @@ for `trainee Audio Capture`. The user must allow it before narration can be
 captured.
 
 Each run writes a live Markdown knowledge base under `knowledge/` by default,
-and finishes with a "Summary of Learnings" section written by the model.
-That generated directory is ignored by git and is meant for live quiz inspection
-and post-run review.
+and finishes with a "Summary of Learnings" section written by the model. That
+directory is gitignored: generated course knowledge is kept outside version
+control and never committed.
+That generated directory is ignored by git — course knowledge stays outside
+version control — and is meant for post-run reading.
 
 Use `--no-audio` only for diagnostic visual-only runs, such as checking
 Playwright browser startup or model loading before completing audio setup.

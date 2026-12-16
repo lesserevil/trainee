@@ -56,8 +56,18 @@ class ContextAccumulatorTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Export control applies to technology", text)
         self.assertLess(
             text.index("## Summary of Learnings"),
-            text.index("## Current Quiz Context"),
+            text.index("## Compressed Course Summary"),
         )
+
+    async def test_knowledge_base_has_no_quiz_section(self) -> None:
+        accumulator = self._accumulator()
+        accumulator.set_learnings("- Something worth remembering.")
+        accumulator.mark_finished("finished")
+
+        text = self.path.read_text(encoding="utf-8")
+
+        self.assertNotIn("Quiz Context", text)
+        self.assertNotIn("quiz", text.lower())
 
     async def test_mark_finished_records_the_status(self) -> None:
         accumulator = self._accumulator()

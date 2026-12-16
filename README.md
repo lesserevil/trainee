@@ -166,12 +166,12 @@ By default, each run creates a timestamped Markdown file:
 knowledge/trainee-YYYYMMDD-HHMMSSZ.md
 ```
 
-The file is updated throughout the run. It includes:
+The file is updated throughout the run and holds course knowledge only; quiz
+bookkeeping is not written to it. It includes:
 
 - a closing **Summary of Learnings** — what to remember from the course, written
   by the model when the run finishes
 - run metadata, including URL, model backend, model ID, and status
-- the current quiz context that `trainee` sends to the model
 - the compressed course summary
 - recent uncompressed visual notes and audio transcript chunks
 - appendices with all captured visual notes and audio transcript segments
