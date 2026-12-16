@@ -44,6 +44,29 @@ QUIZ_PAGE = """<!doctype html>
 </body></html>
 """
 
+PLAYING_VIDEO_PAGE = """<!doctype html>
+<html><head><meta charset="utf-8"><title>Module 3 video</title></head>
+<body>
+  <h1>Module 3</h1>
+  <video id="preload" style="display:none"></video>
+  <canvas id="src" width="64" height="64"></canvas>
+  <video id="live" muted playsinline autoplay></video>
+  <script>
+    const canvas = document.getElementById('src');
+    const ctx = canvas.getContext('2d');
+    let hue = 0;
+    setInterval(() => {
+      hue = (hue + 20) % 360;
+      ctx.fillStyle = `hsl(${hue},90%,50%)`;
+      ctx.fillRect(0, 0, 64, 64);
+    }, 50);
+    const live = document.getElementById('live');
+    live.srcObject = canvas.captureStream(10);
+    live.play().catch(() => {});
+  </script>
+</body></html>
+"""
+
 SEARCH_PAGE = """<!doctype html>
 <html><head><meta charset="utf-8"><title>Realize Your Potential: NVLearn</title></head>
 <body>
@@ -105,6 +128,7 @@ class ExtensionRoundTripTest(unittest.IsolatedAsyncioTestCase):
         (self.root / "quiz.html").write_text(QUIZ_PAGE, encoding="utf-8")
         (self.root / "next.html").write_text(NEXT_PAGE, encoding="utf-8")
         (self.root / "search.html").write_text(SEARCH_PAGE, encoding="utf-8")
+        (self.root / "video.html").write_text(PLAYING_VIDEO_PAGE, encoding="utf-8")
 
         handler = functools.partial(_QuietHandler, directory=str(self.root))
         self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
@@ -179,9 +203,15 @@ class ExtensionRoundTripTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.page.evaluate("document.body.dataset.submitted"), "b")
 
     async def test_capture_returns_a_real_jpeg(self) -> None:
-        jpeg = await self.backend.capture_jpeg(60)
+        # captureVisibleTab can need a moment after the tab is activated.
+        jpeg = None
+        for _ in range(10):
+            jpeg = await self.backend.capture_jpeg(60)
+            if jpeg:
+                break
+            await asyncio.sleep(0.2)
 
-        self.assertIsNotNone(jpeg)
+        self.assertIsNotNone(jpeg, "the extension returned no frame")
         self.assertGreater(len(jpeg), 1000)
 
     async def test_site_search_box_is_not_reported_as_a_quiz(self) -> None:
@@ -190,6 +220,18 @@ class ExtensionRoundTripTest(unittest.IsolatedAsyncioTestCase):
         await self.page.goto(f"{self.base_url}/search.html")
 
         self.assertIsNone(await self.backend.detect_quiz())
+
+    async def test_reports_the_video_that_is_actually_playing(self) -> None:
+        # A hidden preload <video> must not mask the playing one, in this frame
+        # or in any other frame of the tab.
+        await self.page.goto(f"{self.base_url}/video.html")
+        await asyncio.sleep(0.8)
+
+        state = await self.backend.video_state()
+
+        self.assertIsNotNone(state)
+        self.assertFalse(state["paused"])
+        self.assertGreaterEqual(state.get("videoCount") or 1, 2)
 
     async def test_advance_clicks_the_next_control(self) -> None:
         await self.page.goto(f"{self.base_url}/next.html")

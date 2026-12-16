@@ -87,13 +87,17 @@ class ExtensionBackend:
         if live_tabs:
             frames = [frame for frame in frames if frame.get("tabId") in live_tabs]
 
-        # Prefer a tab that already runs the content script, then any open tab,
-        # then the active tab. The worker injects the content script on demand.
-        candidates: list[dict] = []
+        # The live tab list is authoritative: a registered frame can outlive its
+        # tab, so frames are only a fallback. The worker injects the content
+        # script on demand, so an open tab without a frame is fine.
+        candidates: list[dict] = [
+            {"tabId": tab["tabId"], "url": tab.get("url", "")} for tab in tabs
+        ]
         for frame in sorted(frames, key=lambda item: not item.get("top")):
             if frame.get("tabId") is not None:
-                candidates.append({"tabId": frame["tabId"], "url": frame.get("url", "")})
-        candidates.extend({"tabId": tab["tabId"], "url": tab.get("url", "")} for tab in tabs)
+                candidate = {"tabId": frame["tabId"], "url": frame.get("url", "")}
+                if candidate not in candidates:
+                    candidates.append(candidate)
 
         match = None
         if wanted_host:

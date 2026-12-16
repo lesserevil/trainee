@@ -445,18 +445,41 @@
     return { questionText, options, questionType: "free_text" };
   }
 
+  // LMS players often ship hidden preload <video> elements, so report the most
+  // interesting one: playing beats paused, then a real duration, then the
+  // furthest through. Open shadow roots are searched too.
+  function collectVideos(root, found) {
+    if (!root || typeof root.querySelectorAll !== "function") return found;
+    for (const video of root.querySelectorAll("video")) found.push(video);
+    for (const element of root.querySelectorAll("*")) {
+      if (element.shadowRoot) collectVideos(element.shadowRoot, found);
+    }
+    return found;
+  }
+
   function videoState() {
-    const videos = Array.from(document.querySelectorAll("video"));
+    const videos = collectVideos(document, []);
     if (videos.length === 0) return null;
-    const video = videos[0];
-    return {
+
+    const described = videos.map((video) => ({
       currentTime: video.currentTime,
       duration: video.duration || 0,
       paused: video.paused,
       ended: video.ended,
       readyState: video.readyState,
-      hasSrc: Boolean(video.src || video.querySelector("source")),
-    };
+      hasSrc: Boolean(video.src || video.srcObject || video.querySelector("source")),
+    }));
+
+    described.sort((left, right) => {
+      if (left.paused !== right.paused) return left.paused ? 1 : -1;
+      if (left.ended !== right.ended) return left.ended ? 1 : -1;
+      if (right.duration !== left.duration) return right.duration - left.duration;
+      return right.currentTime - left.currentTime;
+    });
+
+    const best = described[0];
+    best.videoCount = videos.length;
+    return best;
   }
 
   // ------------------------------------------------------------------ actions

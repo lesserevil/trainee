@@ -29,6 +29,7 @@ from config import (
     Config,
 )
 from content.audio_capture import check_audio_setup
+from content.playback import ADVANCE, playback_progress
 from content.watcher import capture_content_frame
 from context.accumulator import ContextAccumulator
 from model.vlm import VisionModel
@@ -136,6 +137,8 @@ async def run(url: str, config: Config) -> None:
 
     last_b64: str | None = None
     quiz_misses = 0
+    video_time: float | None = None
+    video_stalled = 0
     iteration = 0
     session_status = "running"
 
@@ -199,9 +202,21 @@ async def run(url: str, config: Config) -> None:
 
             # --- Watch content (video or slides) ---
             video_state = await backend.video_state()
+            action, video_time, video_stalled = playback_progress(
+                video_state,
+                video_time,
+                video_stalled,
+                config.max_video_stall_rounds,
+            )
 
-            if video_state and not video_state["paused"] and not video_state["ended"]:
-                # Video is actively playing
+            if action != ADVANCE:
+                # A video is playing, or paused mid-lesson: keep watching it
+                # instead of clicking past the content.
+                if video_state and video_state.get("paused"):
+                    print(
+                        "[trainee] Video is paused — watching anyway "
+                        f"({video_stalled}/{config.max_video_stall_rounds})."
+                    )
                 last_b64 = await capture_content_frame(backend, vlm, accumulator, last_b64, loop)
                 await asyncio.sleep(config.screenshot_interval)
                 continue
@@ -214,6 +229,8 @@ async def run(url: str, config: Config) -> None:
                 print("[trainee] Advanced to next page.")
                 last_b64 = None  # Reset duplicate detection after navigation
                 quiz_misses = 0  # A new page deserves a fresh look
+                video_time = None
+                video_stalled = 0
                 await asyncio.sleep(1.5)
             else:
                 print("[trainee] No navigation button found — waiting...")

@@ -265,13 +265,18 @@ async function capture(params) {
   const grab = () =>
     chrome.tabs.captureVisibleTab(tab.windowId, { format: "jpeg", quality });
   let dataUrl;
-  try {
-    dataUrl = await grab();
-  } catch (error) {
-    // The tab may not be painted yet right after activation.
-    await new Promise((resolve) => setTimeout(resolve, 150));
-    dataUrl = await grab();
+  let lastError = null;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      dataUrl = await grab();
+      break;
+    } catch (error) {
+      // The tab may not be painted yet right after activation.
+      lastError = error;
+      await new Promise((resolve) => setTimeout(resolve, 150));
+    }
   }
+  if (!dataUrl) throw lastError || new Error("capture failed");
   const comma = dataUrl.indexOf(",");
   return {
     ok: true,
@@ -294,8 +299,14 @@ async function detectQuiz(params) {
 async function videoState(params) {
   const tabId = await resolveTargetTab(params.tabId);
   const results = await broadcast("video_state", {}, tabId);
-  const hit = firstPositive(results);
-  return { ok: true, result: hit ? hit.value : null };
+  // Several frames can each hold a <video>; a playing one always wins over a
+  // paused preload element in another frame.
+  const values = results
+    .filter((result) => result.ok && result.result)
+    .map((result) => result.result);
+  if (values.length === 0) return { ok: true, result: null };
+  const playing = values.find((value) => value.paused === false && value.ended === false);
+  return { ok: true, result: playing || values[0] };
 }
 
 async function advance(params) {

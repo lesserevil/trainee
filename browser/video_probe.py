@@ -4,49 +4,52 @@ import asyncio
 
 from playwright.async_api import Page
 
-# JS that finds the first video element in the main document or accessible iframes
+# JS that finds video elements across the document and any open shadow roots,
+# then reports the most interesting one: a playing video beats a paused one, and
+# a longer duration beats a shorter one. LMS players often ship hidden preload
+# <video> elements, so "the first video in the DOM" is the wrong answer.
 _VIDEO_STATE_JS = """
 () => {
-    function findVideos(doc) {
-        try {
-            return Array.from(doc.querySelectorAll('video'));
-        } catch (e) {
-            return [];
+    function collectVideos(root, found) {
+        if (!root || typeof root.querySelectorAll !== 'function') return found;
+        for (const video of root.querySelectorAll('video')) found.push(video);
+        for (const element of root.querySelectorAll('*')) {
+            if (element.shadowRoot) collectVideos(element.shadowRoot, found);
         }
+        return found;
     }
 
-    let videos = findVideos(document);
-
-    // Walk accessible same-origin iframes
-    const iframes = Array.from(document.querySelectorAll('iframe'));
-    for (const iframe of iframes) {
-        try {
-            const iDoc = iframe.contentDocument || iframe.contentWindow.document;
-            if (iDoc) {
-                videos = videos.concat(findVideos(iDoc));
-            }
-        } catch (e) {
-            // Cross-origin iframe — skip
-        }
-    }
-
+    const videos = collectVideos(document, []);
     if (videos.length === 0) return null;
 
-    const v = videos[0];
-    return {
-        currentTime: v.currentTime,
-        duration: v.duration || 0,
-        paused: v.paused,
-        ended: v.ended,
-        readyState: v.readyState,
-        hasSrc: !!(v.src || v.querySelector('source')),
-    };
+    function describe(video) {
+        return {
+            currentTime: video.currentTime,
+            duration: video.duration || 0,
+            paused: video.paused,
+            ended: video.ended,
+            readyState: video.readyState,
+            hasSrc: !!(video.src || video.srcObject || video.querySelector('source')),
+        };
+    }
+
+    const ranked = videos.map(describe).sort((left, right) => {
+        // Playing first, then a real duration, then the furthest through.
+        if (left.paused !== right.paused) return left.paused ? 1 : -1;
+        if (left.ended !== right.ended) return left.ended ? 1 : -1;
+        if (right.duration !== left.duration) return right.duration - left.duration;
+        return right.currentTime - left.currentTime;
+    });
+
+    const best = ranked[0];
+    best.videoCount = videos.length;
+    return best;
 }
 """
 
 
 async def get_video_state(page: Page) -> dict | None:
-    """Return video element state, or None if no video is present."""
+    """Return the most relevant video element state, or None if no video is present."""
     try:
         return await page.evaluate(_VIDEO_STATE_JS)
     except Exception:
