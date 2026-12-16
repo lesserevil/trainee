@@ -8,6 +8,10 @@ set -euo pipefail
 
 fail() { echo "pre-commit: error: $*" >&2; exit 1; }
 
+if [[ -f scripts/check_extension_version.py ]]; then
+    python3 scripts/check_extension_version.py || fail "extension version not bumped"
+fi
+
 if [[ -f Makefile ]] && grep -q '^fmt-check:' Makefile; then
     if ! make fmt-check >/dev/null 2>&1; then
         fail "formatter drift - run 'make fmt' and stage the changes"

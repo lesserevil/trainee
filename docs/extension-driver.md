@@ -49,6 +49,14 @@ is blocking screenshots, and only the DOM/audio paths will work. `capture :
 unavailable` means no frame came back at all: check that the target tab is open
 and active.
 
+## Versions
+
+The popup shows the loaded version (`trainee bridge v0.2.0`), and
+`chrome://extensions` shows it on the card. Every change to `extension/` bumps
+that number, so after updating the code: reload the extension and confirm the
+version changed. `make ext-version-check` (also run by the pre-commit hook) fails
+a commit that changes `extension/` without a bump.
+
 ## Finishing a run
 
 Click the extension's toolbar icon and press **Finish run**. That ends the run

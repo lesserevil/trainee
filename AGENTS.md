@@ -19,6 +19,14 @@ work in the future, put it in `plans/`.
 
 When creating diagrams in documentation, use Mermaid code blocks.
 
+## Browser Extension Versioning
+
+`extension/` is loaded unpacked in a browser, so the manifest version is the only
+signal a human has that they are running the new code. Every change under
+`extension/` must bump `version` in `extension/manifest.json` — patch for fixes,
+minor for behaviour changes. `scripts/check_extension_version.py` enforces this:
+it runs in the pre-commit hook and as `make ext-version-check`.
+
 ## Test Coverage Required
 
 Code changes should include focused test coverage. Bug fixes should include a

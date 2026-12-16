@@ -5,7 +5,7 @@
 
 .DEFAULT_GOAL := help
 
-.PHONY: help init setup fmt fmt-check build test lint clean
+.PHONY: help init setup fmt fmt-check build test lint clean ext-version-check
 
 PYTHON := $(if $(wildcard .venv/bin/python),.venv/bin/python,python3)
 RUFF := $(if $(wildcard .venv/bin/ruff),.venv/bin/ruff,ruff)
@@ -45,6 +45,9 @@ build: ## Build the native audio helper and check Python bytecode compilation.
 
 test: ## Run the test suite.
 	@$(PYTHON) -m unittest discover -s tests -p 'test_*.py'
+
+ext-version-check: ## Fail if extension/ changed without a manifest version bump.
+	@$(PYTHON) scripts/check_extension_version.py
 
 lint: ## Run static analysis / linters.
 	@$(RUFF_MISSING)

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "trainee bridge",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Local bridge that lets the trainee CLI read and drive a training page in this browser.",
   "minimum_chrome_version": "116",
   "permissions": [
