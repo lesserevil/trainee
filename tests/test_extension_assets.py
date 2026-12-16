@@ -35,7 +35,10 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(script["matches"], ["<all_urls>"])
 
     def test_referenced_files_exist(self) -> None:
-        for name in (MANIFEST["background"]["service_worker"], *MANIFEST["content_scripts"][0]["js"]):
+        for name in (
+            MANIFEST["background"]["service_worker"],
+            *MANIFEST["content_scripts"][0]["js"],
+        ):
             self.assertTrue((EXTENSION_DIR / name).is_file(), f"{name} is missing")
 
     def test_does_not_request_the_debugger_permission(self) -> None:

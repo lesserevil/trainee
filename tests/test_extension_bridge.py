@@ -22,9 +22,7 @@ def _free_port() -> int:
 class ExtensionBridgeTest(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
         self.port = _free_port()
-        self.bridge = ExtensionBridge(
-            port=self.port, request_timeout=2.0, connect_timeout=2.0
-        )
+        self.bridge = ExtensionBridge(port=self.port, request_timeout=2.0, connect_timeout=2.0)
         await self.bridge.start()
         self.client = None
         self.client_task = None

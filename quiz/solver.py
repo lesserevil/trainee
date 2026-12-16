@@ -37,12 +37,13 @@ async def solve_and_click(
         print("[solver] No question text extracted — using screenshot context only.")
         question = "(Question text not detected — see screenshot)"
 
-    option_labels = [opt["label"] or opt["value"] or f"Option {i+1}"
-                     for i, opt in enumerate(options)]
+    option_labels = [
+        opt["label"] or opt["value"] or f"Option {i + 1}" for i, opt in enumerate(options)
+    ]
 
     print(f"[solver] Question: {question[:120]}")
     for i, label in enumerate(option_labels):
-        print(f"  {chr(65+i)}. {label}")
+        print(f"  {chr(65 + i)}. {label}")
 
     # Ask the VLM
     context = accumulator.get_summary()
@@ -60,7 +61,7 @@ async def solve_and_click(
     # Click the chosen options
     for idx in chosen_indices:
         opt = options[idx]
-        print(f"[solver] Clicking option {chr(65+idx)}: {opt['label']}")
+        print(f"[solver] Clicking option {chr(65 + idx)}: {opt['label']}")
         await backend.click_option(opt)
 
     # Submit the quiz
@@ -74,10 +75,10 @@ def _parse_answer_letters(response: str, num_options: int) -> list[int]:
     Returns a list of 0-based indices.
     """
     # Find all capital letters A-Z in the response
-    letters = re.findall(r'\b([A-Z])\b', response.upper())
+    letters = re.findall(r"\b([A-Z])\b", response.upper())
     indices = []
     for letter in letters:
-        idx = ord(letter) - ord('A')
+        idx = ord(letter) - ord("A")
         if 0 <= idx < num_options and idx not in indices:
             indices.append(idx)
     return indices

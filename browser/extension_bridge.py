@@ -169,9 +169,7 @@ class ExtensionBridge:
             if self._socket is socket:
                 self._socket = None
                 self._connected.clear()
-                self._fail_pending(
-                    ExtensionUnavailable("the browser extension disconnected")
-                )
+                self._fail_pending(ExtensionUnavailable("the browser extension disconnected"))
                 if not self._closed:
                     print("[bridge] Extension disconnected — waiting for it to reconnect.")
 
@@ -188,8 +186,10 @@ class ExtensionBridge:
                 version=str(message.get("version") or ""),
                 frames=list(message.get("frames") or []),
             )
-            print(f"[bridge] Extension connected (version {self.info.version or 'unknown'}), "
-                  f"{len(self.info.frames)} frame(s) registered.")
+            print(
+                f"[bridge] Extension connected (version {self.info.version or 'unknown'}), "
+                f"{len(self.info.frames)} frame(s) registered."
+            )
             self._connected.set()
             return
 

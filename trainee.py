@@ -18,16 +18,16 @@ from pathlib import Path
 
 from browser.backend import create_backend
 from config import (
-    Config,
     DEFAULT_DRIVER,
     DEFAULT_EXTENSION_PORT,
     DEFAULT_MODEL_ID,
     DEFAULT_NVIDIA_API_BASE_URL,
     DEFAULT_NVIDIA_API_KEY_ENV,
     DEFAULT_WHISPER_MODEL_SIZE,
+    Config,
 )
-from content.watcher import capture_content_frame
 from content.audio_capture import check_audio_setup
+from content.watcher import capture_content_frame
 from context.accumulator import ContextAccumulator
 from model.vlm import VisionModel
 from quiz.solver import solve_and_click
@@ -144,9 +144,7 @@ async def run(url: str, config: Config) -> None:
             if audio_capture and transcriber:
                 chunk = audio_capture.get_chunk()
                 if chunk is not None:
-                    text = await loop.run_in_executor(
-                        None, transcriber.transcribe_chunk, chunk
-                    )
+                    text = await loop.run_in_executor(None, transcriber.transcribe_chunk, chunk)
                     if text:
                         accumulator.add_transcript(text)
 
@@ -154,10 +152,11 @@ async def run(url: str, config: Config) -> None:
             quiz_result = await backend.detect_quiz()
             if quiz_result:
                 question_type = quiz_result.get("questionType", "multiple_choice")
-                print(f"\n[trainee] Quiz detected ({quiz_result['selector']}, type={question_type})")
+                print(
+                    f"\n[trainee] Quiz detected ({quiz_result['selector']}, type={question_type})"
+                )
                 quiz_data = await backend.extract_quiz(question_type)
 
-                question = quiz_data.get("questionText", "")
                 options = quiz_data.get("options", [])
 
                 if not options:
@@ -170,9 +169,7 @@ async def run(url: str, config: Config) -> None:
                     print("[trainee] Could not screenshot quiz page — waiting...")
                     await asyncio.sleep(config.screenshot_interval)
                     continue
-                solved = await solve_and_click(
-                    backend, quiz_data, accumulator, vlm, b64, loop
-                )
+                solved = await solve_and_click(backend, quiz_data, accumulator, vlm, b64, loop)
                 if solved:
                     print(f"[trainee] Quiz answered. Waiting {config.post_quiz_wait}s...")
                     await asyncio.sleep(config.post_quiz_wait)
@@ -185,16 +182,12 @@ async def run(url: str, config: Config) -> None:
 
             if video_state and not video_state["paused"] and not video_state["ended"]:
                 # Video is actively playing
-                last_b64 = await capture_content_frame(
-                    backend, vlm, accumulator, last_b64, loop
-                )
+                last_b64 = await capture_content_frame(backend, vlm, accumulator, last_b64, loop)
                 await asyncio.sleep(config.screenshot_interval)
                 continue
 
             # Slides / text / paused video — capture once then try to advance
-            last_b64 = await capture_content_frame(
-                backend, vlm, accumulator, last_b64, loop
-            )
+            last_b64 = await capture_content_frame(backend, vlm, accumulator, last_b64, loop)
 
             advanced = await backend.advance()
             if advanced:
@@ -236,81 +229,103 @@ def main() -> None:
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
     parser.add_argument(
-        "--url", required=True,
+        "--url",
+        required=True,
         help="URL of the training course to take",
     )
     parser.add_argument(
-        "--model", default=DEFAULT_MODEL_ID,
+        "--model",
+        default=DEFAULT_MODEL_ID,
         help="Model ID for the vision-language model",
     )
     parser.add_argument(
-        "--api-base-url", default=DEFAULT_NVIDIA_API_BASE_URL,
+        "--api-base-url",
+        default=DEFAULT_NVIDIA_API_BASE_URL,
         help="OpenAI-compatible API base URL for the NVIDIA backend",
     )
     parser.add_argument(
-        "--api-key-env", default=DEFAULT_NVIDIA_API_KEY_ENV,
+        "--api-key-env",
+        default=DEFAULT_NVIDIA_API_KEY_ENV,
         help="Environment variable containing the NVIDIA API key",
     )
     parser.add_argument(
-        "--api-max-tokens", type=int, default=1024,
+        "--api-max-tokens",
+        type=int,
+        default=1024,
         help="Maximum response tokens for the NVIDIA API backend",
     )
     parser.add_argument(
-        "--no-audio", action="store_true",
+        "--no-audio",
+        action="store_true",
         help="Disable audio capture for diagnostic runs only",
     )
     parser.add_argument(
-        "--headless", action="store_true",
+        "--headless",
+        action="store_true",
         help="Run browser in headless mode (may break some LMS platforms)",
     )
     parser.add_argument(
-        "--driver", default=DEFAULT_DRIVER, choices=["playwright", "extension"],
+        "--driver",
+        default=DEFAULT_DRIVER,
+        choices=["playwright", "extension"],
         help=(
             "playwright launches its own browser; extension drives an "
             "already-running browser through the trainee bridge extension"
         ),
     )
     parser.add_argument(
-        "--extension-port", type=int, default=DEFAULT_EXTENSION_PORT,
+        "--extension-port",
+        type=int,
+        default=DEFAULT_EXTENSION_PORT,
         help="Local port the extension connects back to",
     )
     parser.add_argument(
-        "--extension-timeout", type=float, default=300.0,
+        "--extension-timeout",
+        type=float,
+        default=300.0,
         help="Seconds to wait for the extension to connect",
     )
     parser.add_argument(
-        "--no-microsoft-sso", action="store_true",
+        "--no-microsoft-sso",
+        action="store_true",
         help="Do not configure Microsoft SSO in trainee's browser profile",
     )
     parser.add_argument(
-        "--interval", type=float, default=3.0,
+        "--interval",
+        type=float,
+        default=3.0,
         help="Screenshot interval in seconds during content watching",
     )
     parser.add_argument(
-        "--max-iterations", type=int, default=500,
+        "--max-iterations",
+        type=int,
+        default=500,
         help="Safety limit on main loop iterations",
     )
     parser.add_argument(
-        "--knowledge-dir", default="knowledge",
+        "--knowledge-dir",
+        default="knowledge",
         help="Directory for per-run Markdown knowledge base files",
     )
     parser.add_argument(
-        "--knowledge-file", default=None,
+        "--knowledge-file",
+        default=None,
         help="Write the run knowledge base to a specific Markdown file",
     )
     parser.add_argument(
-        "--no-knowledge-base", action="store_true",
+        "--no-knowledge-base",
+        action="store_true",
         help="Disable the per-run Markdown knowledge base file",
     )
     parser.add_argument(
-        "--whisper-model", default=DEFAULT_WHISPER_MODEL_SIZE,
-        help=(
-            "Whisper model size for automatic MLX/faster-whisper "
-            "transcription (default: small)"
-        ),
+        "--whisper-model",
+        default=DEFAULT_WHISPER_MODEL_SIZE,
+        help=("Whisper model size for automatic MLX/faster-whisper transcription (default: small)"),
     )
     parser.add_argument(
-        "--backend", default="nvidia", choices=["nvidia", "auto", "vllm", "mlx"],
+        "--backend",
+        default="nvidia",
+        choices=["nvidia", "auto", "vllm", "mlx"],
         help=(
             "Model backend: nvidia (hosted API), auto (local detect), "
             "vllm (local NVIDIA CUDA), mlx (local Apple Silicon)"

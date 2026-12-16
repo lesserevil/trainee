@@ -26,7 +26,7 @@ else
 fi
 
 say "[setup] Installing trainee with audio support"
-uv pip install --python .venv/bin/python -e ".[audio]"
+uv pip install --python .venv/bin/python -e ".[audio,dev]"
 
 say "[setup] Downloading required local models"
 .venv/bin/python scripts/download_models.py

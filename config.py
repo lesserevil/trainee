@@ -14,11 +14,11 @@ DEFAULT_WHISPER_MODEL_SIZE = "small"
 class Config:
     # Model
     model_id: str = DEFAULT_MODEL_ID
-    backend: str = "nvidia"          # "nvidia", "auto", "vllm", or "mlx"
+    backend: str = "nvidia"  # "nvidia", "auto", "vllm", or "mlx"
     nvidia_api_base_url: str = DEFAULT_NVIDIA_API_BASE_URL
     nvidia_api_key_env: str = DEFAULT_NVIDIA_API_KEY_ENV
     nvidia_max_tokens: int = 1024
-    max_model_len: int = 32768       # vllm only
+    max_model_len: int = 32768  # vllm only
     max_vllm_images_per_prompt: int = 8  # vllm only
 
     # Driver: "playwright" launches its own browser, "extension" drives an
@@ -37,8 +37,8 @@ class Config:
     enable_microsoft_sso: bool = True
 
     # Content capture
-    screenshot_interval: float = 3.0     # seconds between frame captures
-    screenshot_quality: int = 75         # JPEG quality 1-100
+    screenshot_interval: float = 3.0  # seconds between frame captures
+    screenshot_quality: int = 75  # JPEG quality 1-100
 
     # Audio (required for normal operation; --no-audio is diagnostic only)
     use_audio: bool = True
@@ -46,7 +46,7 @@ class Config:
     audio_chunk_seconds: int = 8
 
     # Context / accumulation
-    compress_every_n_frames: int = 10    # compress older frames after N new ones
+    compress_every_n_frames: int = 10  # compress older frames after N new ones
     max_recent_frames_in_summary: int = 5
     max_recent_transcripts_in_summary: int = 3
 
@@ -61,6 +61,6 @@ class Config:
         return str(Path(__file__).resolve().parent / "extension")
 
     # Orchestration
-    max_iterations: int = 500            # safety stop
-    post_quiz_wait: float = 2.0          # seconds to wait after submitting an answer
-    page_settle_timeout: int = 5000      # ms to wait for networkidle after navigation
+    max_iterations: int = 500  # safety stop
+    post_quiz_wait: float = 2.0  # seconds to wait after submitting an answer
+    page_settle_timeout: int = 5000  # ms to wait for networkidle after navigation

@@ -12,7 +12,6 @@ from config import Config
 from quiz.detector import detect_quiz
 from quiz.extractor import extract_quiz
 
-
 SUBMIT_SELECTORS = [
     "button[type='submit']",
     "input[type='submit']",

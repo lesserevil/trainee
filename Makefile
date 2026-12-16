@@ -8,6 +8,8 @@
 .PHONY: help init setup fmt fmt-check build test lint clean
 
 PYTHON := $(if $(wildcard .venv/bin/python),.venv/bin/python,python3)
+RUFF := $(if $(wildcard .venv/bin/ruff),.venv/bin/ruff,ruff)
+RUFF_MISSING := command -v $(RUFF) >/dev/null 2>&1 || { echo "[$@] ruff not found - run 'make setup' or: uv pip install --python .venv/bin/python -e '.[dev]'"; exit 1; }
 
 help: ## Show this help.
 	@awk 'BEGIN {FS = ":.*?## "; printf "Usage: make <target>\n\nTargets:\n"} \
@@ -27,10 +29,14 @@ setup: init ## Install trainee, browser/audio prerequisites, and required models
 	@sh scripts/setup.sh
 
 fmt: ## Format all source files in place.
-	@echo "fmt: not yet configured - edit Makefile" && exit 1
+	@$(RUFF_MISSING)
+	@$(RUFF) format .
+	@$(RUFF) check --fix .
 
 fmt-check: ## Check formatting without modifying files.
-	@echo "fmt-check: not yet configured - edit Makefile" && exit 1
+	@$(RUFF_MISSING)
+	@$(RUFF) format --check .
+	@$(RUFF) check .
 
 build: ## Build the native audio helper and check Python bytecode compilation.
 	@sh scripts/build_audio_helper.sh
@@ -41,7 +47,8 @@ test: ## Run the test suite.
 	@$(PYTHON) -m unittest discover -s tests -p 'test_*.py'
 
 lint: ## Run static analysis / linters.
-	@echo "lint: not yet configured - edit Makefile" && exit 1
+	@$(RUFF_MISSING)
+	@$(RUFF) check .
 
 clean: ## Remove build artifacts.
 	@rm -rf .build

@@ -45,11 +45,13 @@ NVIDIA_CHAT_EXTRA_BODY = {
 # Backend detection
 # ---------------------------------------------------------------------------
 
+
 def detect_backend() -> str:
     """Return 'vllm' or 'mlx' based on available hardware."""
     # NVIDIA GPU → vllm
     try:
         import torch
+
         if torch.cuda.is_available():
             print("[model] NVIDIA GPU detected → using vllm backend")
             return "vllm"
@@ -68,6 +70,7 @@ def detect_backend() -> str:
 # ---------------------------------------------------------------------------
 # NVIDIA hosted API backend
 # ---------------------------------------------------------------------------
+
 
 class _NVIDIAAPIBackend:
     def __init__(
@@ -110,60 +113,73 @@ class _NVIDIAAPIBackend:
 
     def describe_frame(self, base64_jpeg: str, prior_context: str) -> str:
         prompt = FRAME_DESCRIPTION_PROMPT.format(context=prior_context or "None yet.")
-        return self._chat([{
-            "role": "user",
-            "content": [
-                self._image_content(base64_jpeg),
-                {"type": "text", "text": prompt},
-            ],
-        }])
+        return self._chat(
+            [
+                {
+                    "role": "user",
+                    "content": [
+                        self._image_content(base64_jpeg),
+                        {"type": "text", "text": prompt},
+                    ],
+                }
+            ]
+        )
 
-    def answer_quiz(
-        self, base64_jpeg: str, question: str, options: list[str], context: str
-    ) -> str:
-        options_text = "\n".join(f"{chr(65+i)}. {o}" for i, o in enumerate(options))
+    def answer_quiz(self, base64_jpeg: str, question: str, options: list[str], context: str) -> str:
+        options_text = "\n".join(f"{chr(65 + i)}. {o}" for i, o in enumerate(options))
         prompt = QUIZ_ANSWER_PROMPT.format(
             context=context or "No course content captured yet.",
             question=question,
             options=options_text,
         )
-        return self._chat([{
-            "role": "user",
-            "content": [
-                self._image_content(base64_jpeg),
-                {"type": "text", "text": prompt},
-            ],
-        }])
+        return self._chat(
+            [
+                {
+                    "role": "user",
+                    "content": [
+                        self._image_content(base64_jpeg),
+                        {"type": "text", "text": prompt},
+                    ],
+                }
+            ]
+        )
 
-    def answer_free_text(
-        self, base64_jpeg: str, question: str, context: str
-    ) -> str:
+    def answer_free_text(self, base64_jpeg: str, question: str, context: str) -> str:
         prompt = FREE_TEXT_ANSWER_PROMPT.format(
             context=context or "No course content captured yet.",
             question=question,
         )
-        return self._chat([{
-            "role": "user",
-            "content": [
-                self._image_content(base64_jpeg),
-                {"type": "text", "text": prompt},
-            ],
-        }])
+        return self._chat(
+            [
+                {
+                    "role": "user",
+                    "content": [
+                        self._image_content(base64_jpeg),
+                        {"type": "text", "text": prompt},
+                    ],
+                }
+            ]
+        )
 
     def compress_context(self, existing_summary: str, new_content: str) -> str:
         prompt = CONTEXT_COMPRESSION_PROMPT.format(
             existing=existing_summary or "None yet.",
             new_content=new_content,
         )
-        return self._chat([{
-            "role": "user",
-            "content": [{"type": "text", "text": prompt}],
-        }])
+        return self._chat(
+            [
+                {
+                    "role": "user",
+                    "content": [{"type": "text", "text": prompt}],
+                }
+            ]
+        )
 
 
 # ---------------------------------------------------------------------------
 # vLLM backend
 # ---------------------------------------------------------------------------
+
 
 class _VLLMBackend:
     def __init__(self, model_id: str, max_model_len: int, max_images: int) -> None:
@@ -184,63 +200,82 @@ class _VLLMBackend:
 
     def describe_frame(self, base64_jpeg: str, prior_context: str) -> str:
         prompt = FRAME_DESCRIPTION_PROMPT.format(context=prior_context or "None yet.")
-        return self._chat([{
-            "role": "user",
-            "content": [
-                {"type": "image_url",
-                 "image_url": {"url": f"data:image/jpeg;base64,{base64_jpeg}"}},
-                {"type": "text", "text": prompt},
-            ],
-        }])
+        return self._chat(
+            [
+                {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "image_url",
+                            "image_url": {"url": f"data:image/jpeg;base64,{base64_jpeg}"},
+                        },
+                        {"type": "text", "text": prompt},
+                    ],
+                }
+            ]
+        )
 
-    def answer_quiz(
-        self, base64_jpeg: str, question: str, options: list[str], context: str
-    ) -> str:
-        options_text = "\n".join(f"{chr(65+i)}. {o}" for i, o in enumerate(options))
+    def answer_quiz(self, base64_jpeg: str, question: str, options: list[str], context: str) -> str:
+        options_text = "\n".join(f"{chr(65 + i)}. {o}" for i, o in enumerate(options))
         prompt = QUIZ_ANSWER_PROMPT.format(
             context=context or "No course content captured yet.",
             question=question,
             options=options_text,
         )
-        return self._chat([{
-            "role": "user",
-            "content": [
-                {"type": "image_url",
-                 "image_url": {"url": f"data:image/jpeg;base64,{base64_jpeg}"}},
-                {"type": "text", "text": prompt},
-            ],
-        }])
+        return self._chat(
+            [
+                {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "image_url",
+                            "image_url": {"url": f"data:image/jpeg;base64,{base64_jpeg}"},
+                        },
+                        {"type": "text", "text": prompt},
+                    ],
+                }
+            ]
+        )
 
-    def answer_free_text(
-        self, base64_jpeg: str, question: str, context: str
-    ) -> str:
+    def answer_free_text(self, base64_jpeg: str, question: str, context: str) -> str:
         prompt = FREE_TEXT_ANSWER_PROMPT.format(
             context=context or "No course content captured yet.",
             question=question,
         )
-        return self._chat([{
-            "role": "user",
-            "content": [
-                {"type": "image_url",
-                 "image_url": {"url": f"data:image/jpeg;base64,{base64_jpeg}"}},
-                {"type": "text", "text": prompt},
-            ],
-        }])
+        return self._chat(
+            [
+                {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "image_url",
+                            "image_url": {"url": f"data:image/jpeg;base64,{base64_jpeg}"},
+                        },
+                        {"type": "text", "text": prompt},
+                    ],
+                }
+            ]
+        )
 
     def compress_context(self, existing_summary: str, new_content: str) -> str:
         prompt = CONTEXT_COMPRESSION_PROMPT.format(
             existing=existing_summary or "None yet.",
             new_content=new_content,
         )
-        return self._chat([{
-            "role": "user",
-            "content": [{"type": "text", "text": prompt}],
-        }])
+        return self._chat(
+            [
+                {
+                    "role": "user",
+                    "content": [{"type": "text", "text": prompt}],
+                }
+            ]
+        )
 
 
 # ---------------------------------------------------------------------------
 # MLX backend  (Apple Silicon)
 # ---------------------------------------------------------------------------
+
 
 class _MLXBackend:
     def __init__(self, model_id: str) -> None:
@@ -253,6 +288,7 @@ class _MLXBackend:
         #      returning None is safe.
         try:
             import importlib
+
             import transformers.models.auto.video_processing_auto as _vpa
 
             def _safe_video_processor_class_from_name(class_name: str):
@@ -260,18 +296,18 @@ class _MLXBackend:
                     if not extractors:
                         continue
                     if class_name in extractors:
-                        mod = importlib.import_module(
-                            f".{module_name}", "transformers.models"
-                        )
+                        mod = importlib.import_module(f".{module_name}", "transformers.models")
                         try:
                             return getattr(mod, class_name)
                         except AttributeError:
                             continue
                 return None
+
             _vpa.video_processor_class_from_name = _safe_video_processor_class_from_name
 
             import transformers as _tf
             from transformers.utils.hub import PushToHubMixin as _PushToHubMixin
+
             _DummyBVP = _tf.BaseVideoProcessor  # dummy when torchvision absent
 
             # Stub that satisfies isinstance(stub, BaseVideoProcessor) AND
@@ -280,10 +316,12 @@ class _MLXBackend:
             class _VideoProcessorStub(_DummyBVP, _PushToHubMixin):
                 def __init__(self):
                     pass  # skip requires_backends from DummyObject
+
                 def to_dict(self):
                     return {}
 
             _orig_avp_from_pretrained = _vpa.AutoVideoProcessor.from_pretrained.__func__
+
             @classmethod  # type: ignore[misc]
             def _safe_avp_from_pretrained(cls, *args, **kwargs):
                 try:
@@ -295,6 +333,7 @@ class _MLXBackend:
                         # which we never send.
                         return _VideoProcessorStub()
                     raise
+
             _vpa.AutoVideoProcessor.from_pretrained = _safe_avp_from_pretrained
         except Exception:
             pass  # transformers version that doesn't need the patch
@@ -303,12 +342,15 @@ class _MLXBackend:
         # at import time. On macOS the hard limit is often 2048, making that call
         # raise ValueError. Clamp the requested values to the current hard limit.
         import resource as _resource
+
         _orig_setrlimit = _resource.setrlimit
+
         def _safe_setrlimit(res, limits):
             if res == _resource.RLIMIT_NOFILE:
                 _, cur_hard = _resource.getrlimit(_resource.RLIMIT_NOFILE)
                 limits = (min(limits[0], cur_hard), min(limits[1], cur_hard))
             return _orig_setrlimit(res, limits)
+
         _resource.setrlimit = _safe_setrlimit
         try:
             from mlx_vlm import load
@@ -343,6 +385,7 @@ class _MLXBackend:
     @staticmethod
     def _b64_to_pil(base64_jpeg: str):
         from PIL import Image
+
         data = base64.b64decode(base64_jpeg)
         return Image.open(io.BytesIO(data)).convert("RGB")
 
@@ -351,10 +394,8 @@ class _MLXBackend:
         image = self._b64_to_pil(base64_jpeg)
         return self._generate(prompt, image)
 
-    def answer_quiz(
-        self, base64_jpeg: str, question: str, options: list[str], context: str
-    ) -> str:
-        options_text = "\n".join(f"{chr(65+i)}. {o}" for i, o in enumerate(options))
+    def answer_quiz(self, base64_jpeg: str, question: str, options: list[str], context: str) -> str:
+        options_text = "\n".join(f"{chr(65 + i)}. {o}" for i, o in enumerate(options))
         prompt = QUIZ_ANSWER_PROMPT.format(
             context=context or "No course content captured yet.",
             question=question,
@@ -363,9 +404,7 @@ class _MLXBackend:
         image = self._b64_to_pil(base64_jpeg)
         return self._generate(prompt, image)
 
-    def answer_free_text(
-        self, base64_jpeg: str, question: str, context: str
-    ) -> str:
+    def answer_free_text(self, base64_jpeg: str, question: str, context: str) -> str:
         prompt = FREE_TEXT_ANSWER_PROMPT.format(
             context=context or "No course content captured yet.",
             question=question,
@@ -385,6 +424,7 @@ class _MLXBackend:
 # ---------------------------------------------------------------------------
 # Public factory — the rest of the codebase only touches this
 # ---------------------------------------------------------------------------
+
 
 class VisionModel:
     """

@@ -9,7 +9,6 @@ import numpy as np
 
 from config import DEFAULT_WHISPER_MODEL_SIZE
 
-
 MLX_WHISPER_REPOSITORIES = {
     "tiny": "mlx-community/whisper-tiny-mlx",
     "base": "mlx-community/whisper-base-mlx",
@@ -44,8 +43,8 @@ class _MLXWhisperBackend:
     name = "mlx"
 
     def __init__(self, model_size: str) -> None:
-        from huggingface_hub import snapshot_download
         import mlx_whisper
+        from huggingface_hub import snapshot_download
 
         repository = MLX_WHISPER_REPOSITORIES[model_size]
         print(f"[transcriber] Loading cached MLX Whisper {model_size}...")
@@ -129,10 +128,7 @@ class Transcriber:
 
     def __init__(self, model_size: str = DEFAULT_WHISPER_MODEL_SIZE) -> None:
         self._model_size = model_size
-        if (
-            self._model_size in MLX_WHISPER_REPOSITORIES
-            and _mlx_runtime_available()
-        ):
+        if self._model_size in MLX_WHISPER_REPOSITORIES and _mlx_runtime_available():
             self._backend = _MLXWhisperBackend(self._model_size)
         else:
             self._backend = _FasterWhisperBackend(self._model_size)

@@ -64,8 +64,7 @@ def check_audio_setup() -> None:
     helper = audio_helper_path()
     if not helper.is_file() or not os.access(helper, os.X_OK):
         problems.append(
-            f"the native audio helper is missing at {helper}\n"
-            "    Build it with: make build"
+            f"the native audio helper is missing at {helper}\n    Build it with: make build"
         )
 
     if not problems:
@@ -103,9 +102,7 @@ class AudioCapture:
         self._popen_factory = popen_factory
         self._queue: queue.Queue[np.ndarray] = queue.Queue()
         self._byte_buffer = bytearray()
-        self._bytes_per_chunk = (
-            SAMPLE_RATE * CHANNELS * chunk_seconds * np.dtype("<f4").itemsize
-        )
+        self._bytes_per_chunk = SAMPLE_RATE * CHANNELS * chunk_seconds * np.dtype("<f4").itemsize
         self._process: subprocess.Popen[bytes] | None = None
         self._reader_thread: threading.Thread | None = None
         self._stderr_thread: threading.Thread | None = None
@@ -119,12 +116,9 @@ class AudioCapture:
     def start(self) -> None:
         if self._running:
             return
-        if not self._helper_path.is_file() or not os.access(
-            self._helper_path, os.X_OK
-        ):
+        if not self._helper_path.is_file() or not os.access(self._helper_path, os.X_OK):
             raise RuntimeError(
-                f"Native audio helper not found at {self._helper_path}. "
-                "Run `make build` first."
+                f"Native audio helper not found at {self._helper_path}. Run `make build` first."
             )
 
         self._running = True
@@ -142,9 +136,7 @@ class AudioCapture:
             )
         except OSError as error:
             self._running = False
-            raise RuntimeError(
-                f"Could not launch the native audio helper: {error}"
-            ) from error
+            raise RuntimeError(f"Could not launch the native audio helper: {error}") from error
 
         self._reader_thread = threading.Thread(
             target=self._read_audio,
@@ -186,9 +178,7 @@ class AudioCapture:
         try:
             header = self._read_exact(process.stdout, len(STREAM_MAGIC))
             if header != STREAM_MAGIC:
-                self._set_reader_error(
-                    "The native audio helper returned an invalid stream header"
-                )
+                self._set_reader_error("The native audio helper returned an invalid stream header")
                 return
             self._ready.set()
 
@@ -208,9 +198,7 @@ class AudioCapture:
                 self._set_reader_error(f"{message}.{details}")
         except OSError as error:
             if self._running:
-                self._set_reader_error(
-                    f"Could not read native system audio: {error}"
-                )
+                self._set_reader_error(f"Could not read native system audio: {error}")
 
     @staticmethod
     def _read_exact(stream, size: int) -> bytes:

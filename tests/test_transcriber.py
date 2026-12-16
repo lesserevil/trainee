@@ -9,8 +9,8 @@ import numpy as np
 from content.transcriber import (
     Transcriber,
     _FasterWhisperBackend,
-    _MLXWhisperBackend,
     _mlx_runtime_available,
+    _MLXWhisperBackend,
 )
 
 
@@ -125,9 +125,7 @@ class TranscriberTest(unittest.TestCase):
             ) as snapshot_download,
         ):
             backend = _MLXWhisperBackend("small")
-            text = backend.transcribe_chunk(
-                np.ones(16_000, dtype=np.float32)
-            )
+            text = backend.transcribe_chunk(np.ones(16_000, dtype=np.float32))
 
         snapshot_download.assert_called_once_with(
             repo_id="mlx-community/whisper-small-mlx",

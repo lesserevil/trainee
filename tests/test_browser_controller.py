@@ -1,14 +1,14 @@
-from io import BytesIO
 import json
 import tempfile
 import unittest
+from io import BytesIO
 from pathlib import Path
 from unittest.mock import AsyncMock, Mock, patch
 from zipfile import ZipFile
 
 from browser.controller import (
-    BrowserController,
     MICROSOFT_SSO_EXTENSION_ID,
+    BrowserController,
     prepare_microsoft_sso_profile,
 )
 from config import Config
@@ -25,9 +25,7 @@ class MicrosoftSsoProfileTest(unittest.TestCase):
             json.dumps(
                 {
                     "path": str(self.broker),
-                    "allowed_origins": [
-                        f"chrome-extension://{MICROSOFT_SSO_EXTENSION_ID}/"
-                    ],
+                    "allowed_origins": [f"chrome-extension://{MICROSOFT_SSO_EXTENSION_ID}/"],
                 }
             ),
             encoding="utf-8",
@@ -65,9 +63,7 @@ class MicrosoftSsoProfileTest(unittest.TestCase):
             profile / "Trainee Extensions" / MICROSOFT_SSO_EXTENSION_ID,
         )
         self.assertTrue((extension_dir / "manifest.json").is_file())
-        profile_native_host = (
-            profile / "NativeMessagingHosts" / self.native_host.name
-        )
+        profile_native_host = profile / "NativeMessagingHosts" / self.native_host.name
         self.assertEqual(
             json.loads(profile_native_host.read_text(encoding="utf-8")),
             json.loads(self.native_host.read_text(encoding="utf-8")),

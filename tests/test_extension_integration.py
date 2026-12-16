@@ -80,9 +80,7 @@ class _QuietHandler(http.server.SimpleHTTPRequestHandler):
         return
 
 
-@unittest.skipIf(
-    os.environ.get(SKIP_ENV) == "1", f"skipped by {SKIP_ENV}=1"
-)
+@unittest.skipIf(os.environ.get(SKIP_ENV) == "1", f"skipped by {SKIP_ENV}=1")
 class ExtensionRoundTripTest(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
         from playwright.async_api import async_playwright
@@ -123,9 +121,7 @@ class ExtensionRoundTripTest(unittest.IsolatedAsyncioTestCase):
         port = _free_bridge_port()
         if port is None:
             self.skipTest("no port in the extension's default range is free")
-        self.bridge = ExtensionBridge(
-            port=port, request_timeout=20.0, connect_timeout=30.0
-        )
+        self.bridge = ExtensionBridge(port=port, request_timeout=20.0, connect_timeout=30.0)
         await self.bridge.start()
         self.backend = ExtensionBackend(
             Config(driver="extension", extension_connect_timeout=30.0),

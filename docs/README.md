@@ -36,6 +36,28 @@ and post-run review.
 Use `--no-audio` only for diagnostic visual-only runs, such as checking
 Playwright browser startup or model loading before completing audio setup.
 
+## Development
+
+`make setup` installs the developer tooling (`ruff`) alongside the runtime
+extras. The quality gates are:
+
+```bash
+make fmt         # format in place and apply safe lint fixes
+make fmt-check   # verify formatting and lint without writing anything
+make lint        # ruff check
+make test        # unittest suite
+make build       # native audio helper plus bytecode compilation
+```
+
+Ruff configuration lives in `pyproject.toml` under `[tool.ruff]`: line length
+100, `py310` target, and the `E4`, `E7`, `E9`, `F`, and `I` rule families.
+
+To run the formatting gate before every commit:
+
+```bash
+git config core.hooksPath scripts/githooks
+```
+
 ## Keeping Docs In Sync
 
 Update the README whenever setup commands, runtime requirements, supported

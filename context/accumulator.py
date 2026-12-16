@@ -26,9 +26,9 @@ class ContextAccumulator:
     ) -> None:
         self._vlm = vlm
         self._compress_every = compress_every
-        self._rolling_summary: str = ""          # Compressed summary of older frames
-        self._recent_frames: list[str] = []      # Raw descriptions of recent frames
-        self._transcripts: list[str] = []        # Recent uncompressed audio segments
+        self._rolling_summary: str = ""  # Compressed summary of older frames
+        self._recent_frames: list[str] = []  # Raw descriptions of recent frames
+        self._transcripts: list[str] = []  # Recent uncompressed audio segments
         self._frame_history: list[tuple[int, str]] = []
         self._transcript_history: list[tuple[int, str]] = []
         self._frame_count = 0
@@ -89,11 +89,11 @@ class ContextAccumulator:
 
         if self._recent_frames:
             recent = self._recent_frames[-max_recent:]
-            parts.append(f"[Recent content]\n" + "\n".join(recent))
+            parts.append("[Recent content]\n" + "\n".join(recent))
 
         if self._transcripts:
             recent_t = self._transcripts[-max_transcripts:]
-            parts.append(f"[Audio transcripts]\n" + "\n".join(recent_t))
+            parts.append("[Audio transcripts]\n" + "\n".join(recent_t))
 
         return "\n\n".join(parts) if parts else "No course content captured yet."
 
@@ -144,21 +144,23 @@ class ContextAccumulator:
             if value:
                 lines.append(f"- {key}: {value}")
 
-        lines.extend([
-            "",
-            "## Current Quiz Context",
-            "",
-            "This is the context trainee currently uses when answering quizzes.",
-            "",
-            self.get_summary(),
-            "",
-            "## Compressed Course Summary",
-            "",
-            self._rolling_summary or "No compressed course summary yet.",
-            "",
-            "## Recent Uncompressed Visual Notes",
-            "",
-        ])
+        lines.extend(
+            [
+                "",
+                "## Current Quiz Context",
+                "",
+                "This is the context trainee currently uses when answering quizzes.",
+                "",
+                self.get_summary(),
+                "",
+                "## Compressed Course Summary",
+                "",
+                self._rolling_summary or "No compressed course summary yet.",
+                "",
+                "## Recent Uncompressed Visual Notes",
+                "",
+            ]
+        )
 
         if self._recent_frames:
             start = self._frame_count - len(self._recent_frames) + 1

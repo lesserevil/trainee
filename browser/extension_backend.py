@@ -59,9 +59,7 @@ class ExtensionBackend:
             )
         )
         await self.bridge.start()
-        self.info = await self.bridge.wait_for_extension(
-            self.config.extension_connect_timeout
-        )
+        self.info = await self.bridge.wait_for_extension(self.config.extension_connect_timeout)
         await self.select_target(url)
 
     async def stop(self) -> None:

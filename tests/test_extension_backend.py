@@ -16,7 +16,12 @@ class FakeBridge:
         self.stopped = False
         self.frames = [
             {"frameKey": "top-1", "tabId": 7, "top": True, "url": "https://lms.example/module/1"},
-            {"frameKey": "child-1", "tabId": 7, "top": False, "url": "https://scorm.example/launch"},
+            {
+                "frameKey": "child-1",
+                "tabId": 7,
+                "top": False,
+                "url": "https://scorm.example/launch",
+            },
         ]
 
     async def start(self) -> None:
@@ -59,9 +64,20 @@ class ExtensionBackendLifecycleTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(bridge.calls[1][1], {"tabId": 7})
 
     async def test_start_falls_back_to_top_most_tab(self) -> None:
-        bridge = FakeBridge(replies={"tabs": {"frames": [
-            {"frameKey": "a", "tabId": 3, "top": False, "url": "https://other.example/"},
-        ]}})
+        bridge = FakeBridge(
+            replies={
+                "tabs": {
+                    "frames": [
+                        {
+                            "frameKey": "a",
+                            "tabId": 3,
+                            "top": False,
+                            "url": "https://other.example/",
+                        },
+                    ]
+                }
+            }
+        )
         backend = ExtensionBackend(_config(), bridge=bridge)
 
         await backend.start("https://lms.example/module/1")

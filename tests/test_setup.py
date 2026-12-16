@@ -6,7 +6,6 @@ import tempfile
 import unittest
 from pathlib import Path
 
-
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SETUP_SCRIPT = REPO_ROOT / "scripts" / "setup.sh"
 
@@ -18,15 +17,14 @@ class SetupScriptTest(unittest.TestCase):
         (self.root / "scripts").mkdir()
         shutil.copy2(SETUP_SCRIPT, self.root / "scripts" / "setup.sh")
         (self.root / "pyproject.toml").write_text(
-            "[project]\nname = \"trainee\"\nversion = \"0.0.0\"\n",
+            '[project]\nname = "trainee"\nversion = "0.0.0"\n',
             encoding="utf-8",
         )
         self.bin_dir = self.root / "bin"
         self.bin_dir.mkdir()
         self.command_log = self.root / "commands.log"
         (self.root / "scripts" / "build_audio_helper.sh").write_text(
-            "#!/bin/sh\n"
-            "printf 'audio-helper build\\n' >> \"$COMMAND_LOG\"\n",
+            "#!/bin/sh\nprintf 'audio-helper build\\n' >> \"$COMMAND_LOG\"\n",
             encoding="utf-8",
         )
         self._write_command(
@@ -71,9 +69,7 @@ fi
         self.assertEqual(result.returncode, 0, result.stderr)
         commands = self.command_log.read_text(encoding="utf-8")
         self.assertIn("uv venv --python 3.12 .venv", commands)
-        self.assertIn(
-            "uv pip install --python .venv/bin/python -e .[audio]", commands
-        )
+        self.assertIn("uv pip install --python .venv/bin/python -e .[audio,dev]", commands)
         self.assertIn("python scripts/download_models.py", commands)
         self.assertIn("python -m playwright install chromium", commands)
         self.assertIn("audio-helper build", commands)

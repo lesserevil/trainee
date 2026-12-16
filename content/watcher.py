@@ -32,9 +32,7 @@ async def capture_content_frame(
     context_summary = accumulator.get_summary()
 
     # VLM call is synchronous — run in executor to avoid blocking the event loop
-    description = await loop.run_in_executor(
-        None, vlm.describe_frame, b64, context_summary
-    )
+    description = await loop.run_in_executor(None, vlm.describe_frame, b64, context_summary)
     print(f"\n[watcher] Frame {accumulator.frame_count + 1}:\n{description}\n")
     await accumulator.add_frame(description, loop)
 

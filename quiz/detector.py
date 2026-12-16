@@ -45,7 +45,7 @@ FREE_TEXT_SELECTORS = [
     ".h5p-fill-in input",
     ".ft-quiz input[type='text']",
     ".ft-quiz textarea",
-    "input[type='text']",   # broad fallback, tried last
+    "input[type='text']",  # broad fallback, tried last
     "textarea",
 ]
 
