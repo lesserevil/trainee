@@ -67,6 +67,19 @@ class ExtensionBridgeTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.bridge.info.version, "0.1.0")
         self.assertEqual(self.bridge.info.frames[0]["frameKey"], "abc")
 
+    async def test_stop_event_invokes_the_callback(self) -> None:
+        await self._connect()
+        events: list[str] = []
+        self.bridge.on_event = events.append
+
+        await self.client.send(json.dumps({"event": "stop"}))
+        for _ in range(100):
+            if events:
+                break
+            await asyncio.sleep(0.01)
+
+        self.assertEqual(events, ["stop"])
+
     async def test_request_returns_result(self) -> None:
         await self._connect(
             responder=lambda message: {"id": message["id"], "ok": True, "result": {"pong": True}}

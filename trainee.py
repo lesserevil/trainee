@@ -30,10 +30,15 @@ from config import (
 )
 from content.audio_capture import check_audio_setup
 from content.playback import ADVANCE, playback_progress
+from content.stop import DEFAULT_STOP_FILE, StopSignal
 from content.watcher import capture_content_frame
 from context.accumulator import ContextAccumulator
 from model.vlm import VisionModel
 from quiz.solver import solve_and_click
+
+
+class _RunFinished(Exception):
+    """Raised inside the run loop when a human asked to finish."""
 
 
 def _default_knowledge_base_path(config: Config) -> Path | None:
@@ -89,7 +94,8 @@ async def run(url: str, config: Config) -> None:
     )
 
     # 3. Start the page driver (own browser, or an already-running managed one)
-    backend = create_backend(config)
+    stop = StopSignal(config.stop_file)
+    backend = create_backend(config, on_stop=stop.request)
     await backend.start(url)
 
     # Pause so the user can log in, accept terms, or navigate to the right page
@@ -100,6 +106,11 @@ async def run(url: str, config: Config) -> None:
     print("=" * 60)
     await loop.run_in_executor(None, input, "  > Press Enter to start... ")
     print()
+    stop.watch_stdin(loop)
+    print(
+        '[trainee] To finish the run: press Enter here, use "Finish run" in the '
+        f"browser extension, or create {config.stop_file}."
+    )
 
     # 4. Start required audio capture, unless disabled for diagnostics.
     if audio_capture is not None:
@@ -135,6 +146,11 @@ async def run(url: str, config: Config) -> None:
     print(f"\n[trainee] Starting course at: {url}")
     print("[trainee] Press Ctrl+C to stop.\n")
 
+    async def pause(seconds: float) -> None:
+        """Sleep, raising _RunFinished when a human asked to stop."""
+        if await stop.wait(seconds):
+            raise _RunFinished
+
     last_b64: str | None = None
     quiz_misses = 0
     video_time: float | None = None
@@ -145,6 +161,8 @@ async def run(url: str, config: Config) -> None:
     try:
         while iteration < config.max_iterations:
             iteration += 1
+            if stop.requested:
+                raise _RunFinished
 
             # --- Drain audio queue ---
             if audio_capture and transcriber:
@@ -178,26 +196,26 @@ async def run(url: str, config: Config) -> None:
                         "[trainee] Quiz detected but no options found — ignoring "
                         f"this detection ({quiz_misses}/{config.max_quiz_misses})."
                     )
-                    await asyncio.sleep(config.screenshot_interval)
+                    await pause(config.screenshot_interval)
                     continue
 
                 b64 = await backend.capture_jpeg(config.screenshot_quality)
                 if b64 is None:
                     print("[trainee] Could not screenshot quiz page — waiting...")
-                    await asyncio.sleep(config.screenshot_interval)
+                    await pause(config.screenshot_interval)
                     continue
                 solved = await solve_and_click(backend, quiz_data, accumulator, vlm, b64, loop)
                 if solved:
                     quiz_misses = 0
                     print(f"[trainee] Quiz answered. Waiting {config.post_quiz_wait}s...")
-                    await asyncio.sleep(config.post_quiz_wait)
+                    await pause(config.post_quiz_wait)
                 else:
                     quiz_misses += 1
                     print(
                         "[trainee] Quiz not answered — ignoring this detection "
                         f"({quiz_misses}/{config.max_quiz_misses})."
                     )
-                    await asyncio.sleep(config.screenshot_interval)
+                    await pause(config.screenshot_interval)
                 continue
 
             # --- Watch content (video or slides) ---
@@ -218,7 +236,7 @@ async def run(url: str, config: Config) -> None:
                         f"({video_stalled}/{config.max_video_stall_rounds})."
                     )
                 last_b64 = await capture_content_frame(backend, vlm, accumulator, last_b64, loop)
-                await asyncio.sleep(config.screenshot_interval)
+                await pause(config.screenshot_interval)
                 continue
 
             # Slides / text / paused video — capture once then try to advance
@@ -231,12 +249,16 @@ async def run(url: str, config: Config) -> None:
                 quiz_misses = 0  # A new page deserves a fresh look
                 video_time = None
                 video_stalled = 0
-                await asyncio.sleep(1.5)
+                await pause(1.5)
             else:
                 print("[trainee] No navigation button found — waiting...")
-                await asyncio.sleep(config.screenshot_interval)
+                await pause(config.screenshot_interval)
 
         session_status = "max iterations reached"
+
+    except _RunFinished:
+        session_status = stop.reason or "finished"
+        print(f"\n[trainee] Finishing: {session_status}")
 
     except KeyboardInterrupt:
         session_status = "stopped by user"
@@ -251,6 +273,7 @@ async def run(url: str, config: Config) -> None:
         if audio_capture:
             audio_capture.stop()
         await backend.stop()
+        stop.cleanup()
 
     # Print final accumulated context
     print("\n" + "=" * 60)
@@ -281,6 +304,11 @@ def main() -> None:
         "--url",
         required=False,
         help="URL of the training course to take (optional with --probe)",
+    )
+    parser.add_argument(
+        "--stop-file",
+        default=DEFAULT_STOP_FILE,
+        help="Creating this file in the working directory finishes the run",
     )
     parser.add_argument(
         "--probe",
@@ -399,6 +427,7 @@ def main() -> None:
         driver=args.driver,
         extension_port=args.extension_port,
         extension_connect_timeout=args.extension_timeout,
+        stop_file=args.stop_file,
         use_audio=not args.no_audio,
         headless=args.headless,
         enable_microsoft_sso=not args.no_microsoft_sso,

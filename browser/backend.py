@@ -56,13 +56,17 @@ class PageBackend(Protocol):
         """Optional hint about which page to watch."""
 
 
-def create_backend(config) -> PageBackend:
-    """Build the backend selected by ``config.driver``."""
+def create_backend(config, on_stop=None) -> PageBackend:
+    """Build the backend selected by ``config.driver``.
+
+    ``on_stop`` is called with a human-readable reason when the page driver
+    itself asks to finish the run (the extension popup's "Finish run" button).
+    """
     driver = getattr(config, "driver", "playwright")
     if driver == "extension":
         from browser.extension_backend import ExtensionBackend
 
-        return ExtensionBackend(config)
+        return ExtensionBackend(config, on_stop=on_stop)
     if driver == "playwright":
         from browser.playwright_backend import PlaywrightBackend
 

@@ -34,8 +34,14 @@ _EXTENSION_INSTRUCTIONS = """
 class ExtensionBackend:
     """Drive an already-running browser through the trainee bridge extension."""
 
-    def __init__(self, config: Config, bridge: ExtensionBridge | None = None):
+    def __init__(
+        self,
+        config: Config,
+        bridge: ExtensionBridge | None = None,
+        on_stop=None,
+    ):
         self.config = config
+        self.on_stop = on_stop
         self.bridge = bridge or ExtensionBridge(
             host=config.extension_host,
             port=config.extension_port,
@@ -58,12 +64,17 @@ class ExtensionBackend:
                 port=self.config.extension_port,
             )
         )
+        self.bridge.on_event = self._handle_event
         await self.bridge.start()
         self.info = await self.bridge.wait_for_extension(self.config.extension_connect_timeout)
         await self.select_target(url)
 
     async def stop(self) -> None:
         await self.bridge.stop()
+
+    def _handle_event(self, event: str) -> None:
+        if event == "stop" and callable(self.on_stop):
+            self.on_stop("finished from the browser")
 
     async def bring_to_front(self) -> None:
         """The managed browser owns its own window ordering."""

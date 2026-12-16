@@ -131,6 +131,16 @@ class ExtensionBackendLifecycleTest(unittest.IsolatedAsyncioTestCase):
 
         self.assertNotIn("set_target", [method for method, _ in bridge.calls])
 
+    async def test_browser_stop_event_reaches_the_run_loop(self) -> None:
+        reasons: list[str] = []
+        bridge = FakeBridge()
+        backend = ExtensionBackend(_config(), bridge=bridge, on_stop=reasons.append)
+
+        await backend.start("https://lms.example/module/1")
+        backend._handle_event("stop")
+
+        self.assertEqual(reasons, ["finished from the browser"])
+
     async def test_stop_stops_the_bridge(self) -> None:
         bridge = FakeBridge()
         backend = ExtensionBackend(_config(), bridge=bridge)

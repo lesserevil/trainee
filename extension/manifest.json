@@ -13,6 +13,10 @@
   "host_permissions": [
     "<all_urls>"
   ],
+  "action": {
+    "default_title": "trainee bridge",
+    "default_popup": "popup.html"
+  },
   "background": {
     "service_worker": "sw.js",
     "type": "module"

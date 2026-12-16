@@ -65,4 +65,5 @@ class Config:
     post_quiz_wait: float = 2.0  # seconds to wait after submitting an answer
     max_quiz_misses: int = 3  # ignore a quiz detection after this many failures
     max_video_stall_rounds: int = 4  # stop waiting on a paused video after this many rounds
+    stop_file: str = ".trainee-stop"  # creating this file finishes the run
     page_settle_timeout: int = 5000  # ms to wait for networkidle after navigation

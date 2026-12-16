@@ -48,6 +48,14 @@ class ManifestTest(unittest.TestCase):
         # Injecting twice must not register two ports for one frame.
         self.assertIn("__traineeBridgeLoaded", CONTENT_JS)
 
+    def test_has_a_popup_with_a_finish_button(self) -> None:
+        action = MANIFEST["action"]
+        self.assertEqual(action["default_popup"], "popup.html")
+        self.assertTrue((EXTENSION_DIR / "popup.html").is_file())
+        popup_js = (EXTENSION_DIR / "popup.js").read_text(encoding="utf-8")
+        self.assertIn("trainee-stop", popup_js)
+        self.assertIn("trainee-stop", SW_JS)
+
     def test_does_not_request_the_debugger_permission(self) -> None:
         for permission in MANIFEST["permissions"]:
             self.assertNotIn("debugger", permission.lower())

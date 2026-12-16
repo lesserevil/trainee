@@ -450,6 +450,13 @@ async function loadBridgePorts() {
   }
 }
 
+// "Finish run" in the popup asks the running trainee session to wrap up.
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (!message || message.type !== "trainee-stop") return false;
+  sendResponse({ sent: send({ event: "stop" }) });
+  return true;
+});
+
 chrome.runtime.onStartup.addListener(connectSocket);
 chrome.runtime.onInstalled.addListener(connectSocket);
 

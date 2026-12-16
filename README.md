@@ -129,6 +129,7 @@ agent uses to answer quizzes.
 | `--api-max-tokens` | `1024` | Maximum response tokens for hosted model calls |
 | `--interval` | `3.0` | Screenshot interval in seconds |
 | `--whisper-model` | `small` | Pre-downloaded Whisper model size |
+| `--stop-file` | `.trainee-stop` | Creating this file in the working directory finishes the run |
 | `--probe` | `False` | Connect to the page driver, report whether a screenshot, quiz, and video are visible, then exit |
 | `--driver` | `playwright` | `playwright` launches its own browser; `extension` drives an already-running browser through the trainee bridge extension. See [docs/extension-driver.md](docs/extension-driver.md) |
 | `--extension-port` | `8917` | Local port the extension connects back to |
@@ -140,6 +141,22 @@ agent uses to answer quizzes.
 | `--knowledge-file` | unset | Write the run knowledge base to a specific Markdown file |
 | `--no-knowledge-base` | `False` | Disable Markdown knowledge base output |
 | `--no-audio` | `False` | Diagnostic mode that disables required audio capture |
+
+## Finishing a Run
+
+A run ends when you tell it to. Any of these work, and all of them finish
+cleanly: the knowledge base is closed out, audio capture stops, and the browser
+is left as it is.
+
+| Signal | When to use it |
+|--------|----------------|
+| **Press Enter** in the terminal running `trainee` | You are at the keyboard |
+| **Finish run** in the extension popup | You are working in the browser (`--driver extension`) |
+| `touch .trainee-stop` in the working directory | Scripted or remote sessions |
+| `Ctrl+C` | Last resort; also works |
+
+The stop file is removed automatically when the run ends, so the next run is not
+stopped immediately. Use `--stop-file PATH` to put it somewhere else.
 
 ## Knowledge Base Output
 

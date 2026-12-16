@@ -64,6 +64,8 @@ class ExtensionBridge:
         self._pending: dict[int, asyncio.Future] = {}
         self._next_id = 0
         self._closed = False
+        # Called with "stop" when the browser asks to finish the run.
+        self.on_event = None
 
     # -- lifecycle -----------------------------------------------------------
 
@@ -179,6 +181,12 @@ class ExtensionBridge:
         except (TypeError, ValueError):
             return
         if not isinstance(message, dict):
+            return
+
+        if message.get("event") == "stop":
+            print("[bridge] The browser asked to finish this run.")
+            if callable(self.on_event):
+                self.on_event("stop")
             return
 
         if message.get("event") == "ready":

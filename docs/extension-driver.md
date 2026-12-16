@@ -49,6 +49,13 @@ is blocking screenshots, and only the DOM/audio paths will work. `capture :
 unavailable` means no frame came back at all: check that the target tab is open
 and active.
 
+## Finishing a run
+
+Click the extension's toolbar icon and press **Finish run**. That ends the run
+cleanly from the browser — the knowledge base is closed out and audio capture
+stops. Pressing Enter in the terminal, or creating the stop file, does the same
+thing.
+
 ## Running
 
 ```bash
