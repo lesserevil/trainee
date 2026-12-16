@@ -262,10 +262,16 @@ async function capture(params) {
     await chrome.tabs.update(tabId, { active: true });
   }
   const quality = typeof params.quality === "number" ? params.quality : 75;
-  const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, {
-    format: "jpeg",
-    quality,
-  });
+  const grab = () =>
+    chrome.tabs.captureVisibleTab(tab.windowId, { format: "jpeg", quality });
+  let dataUrl;
+  try {
+    dataUrl = await grab();
+  } catch (error) {
+    // The tab may not be painted yet right after activation.
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    dataUrl = await grab();
+  }
   const comma = dataUrl.indexOf(",");
   return {
     ok: true,

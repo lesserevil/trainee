@@ -49,29 +49,85 @@ FREE_TEXT_SELECTORS = [
     "textarea",
 ]
 
+# Detection is deliberately conservative: a page-wide search box, a "remember
+# me" checkbox, or a hidden CSRF field is not a quiz. The same rules live in
+# extension/content.js so both drivers agree.
 _DETECT_JS = """
 ([mcSelectors, ftSelectors]) => {
-    function check(doc, selectors, qType) {
-        for (const sel of selectors) {
-            try {
-                const els = doc.querySelectorAll(sel);
-                if (els.length > 0)
-                    return { detected: true, selector: sel, count: els.length, questionType: qType };
-            } catch (e) {}
+    const CODE_LIKE = /(var\\s+[A-Za-z_$]+\\s*=|function\\s*[A-Za-z_$]*\\s*\\(|=>\\s*\\{|document\\.|window\\.)/;
+    const SEARCH_LIKE = /(search|query|filter|find|lookup|email|password|login|signin|username)/i;
+    const QUIZ_HINT = /(quiz|question|h5p|scorm|assessment|survey|exam|answer)/i;
+
+    function isVisible(el) {
+        if (!el || typeof el.getClientRects !== 'function') return false;
+        if (el.getClientRects().length === 0) return false;
+        const style = window.getComputedStyle(el);
+        return style.visibility !== 'hidden' && style.display !== 'none';
+    }
+
+    function descriptor(el) {
+        return [
+            el.getAttribute('type'), el.getAttribute('name'), el.id,
+            el.getAttribute('placeholder'), el.getAttribute('aria-label'),
+            typeof el.className === 'string' ? el.className : '',
+        ].filter((value) => typeof value === 'string' && value.length > 0).join(' ');
+    }
+
+    function isSearchLike(el) {
+        const type = (el.getAttribute('type') || '').toLowerCase();
+        if (type === 'search') return true;
+        return SEARCH_LIKE.test(descriptor(el));
+    }
+
+    function quizAncestor(el) {
+        let node = el.parentElement;
+        for (let depth = 0; depth < 4 && node; depth += 1) {
+            const hint = `${node.id || ''} ${typeof node.className === 'string' ? node.className : ''}`;
+            if (QUIZ_HINT.test(hint)) return true;
+            node = node.parentElement;
         }
-        return null;
+        return false;
     }
-    function checkDoc(doc) {
-        return check(doc, mcSelectors, 'multiple_choice') || check(doc, ftSelectors, 'free_text');
+
+    function formWithSubmit(el) {
+        const form = el.closest('form');
+        if (!form) return false;
+        return Boolean(form.querySelector(
+            "button, input[type='submit'], input[type='button']"
+        ));
     }
-    const main = checkDoc(document);
-    if (main) return main;
-    for (const iframe of Array.from(document.querySelectorAll('iframe'))) {
+
+    function visibleMatches(selector) {
+        let nodes;
         try {
-            const iDoc = iframe.contentDocument || iframe.contentWindow.document;
-            if (iDoc) { const r = checkDoc(iDoc); if (r) return r; }
-        } catch (e) {}
+            nodes = Array.from(document.querySelectorAll(selector));
+        } catch (error) {
+            return [];
+        }
+        return nodes.filter(isVisible);
     }
+
+    // Multiple choice needs at least two visible options, either a named group
+    // or something that looks like a quiz container / answer form.
+    for (const selector of mcSelectors) {
+        const options = visibleMatches(selector);
+        if (options.length < 2) continue;
+        const names = options.map((el) => el.getAttribute('name'));
+        const grouped = names.every(Boolean) && new Set(names).size === 1;
+        if (!grouped && !quizAncestor(options[0]) && !formWithSubmit(options[0])) continue;
+        return { detected: true, selector, count: options.length, questionType: 'multiple_choice' };
+    }
+
+    // Free text needs a visible, non-search field inside a quiz container or a
+    // form that actually has a submit control.
+    for (const selector of ftSelectors) {
+        const fields = visibleMatches(selector).filter((el) => !isSearchLike(el));
+        if (fields.length === 0) continue;
+        const plausible = fields.filter((el) => quizAncestor(el) || formWithSubmit(el));
+        if (plausible.length === 0) continue;
+        return { detected: true, selector, count: plausible.length, questionType: 'free_text' };
+    }
+
     return null;
 }
 """

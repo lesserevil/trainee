@@ -135,6 +135,7 @@ async def run(url: str, config: Config) -> None:
     print("[trainee] Press Ctrl+C to stop.\n")
 
     last_b64: str | None = None
+    quiz_misses = 0
     iteration = 0
     session_status = "running"
 
@@ -152,6 +153,13 @@ async def run(url: str, config: Config) -> None:
 
             # --- Check for quiz ---
             quiz_result = await backend.detect_quiz()
+            if quiz_result and quiz_misses >= config.max_quiz_misses:
+                # A page can keep matching a broad selector (a search box, a
+                # filter field). Stop retrying and let the loop make progress.
+                if quiz_misses == config.max_quiz_misses:
+                    print("[trainee] Ignoring repeated quiz detection on this page.")
+                    quiz_misses += 1
+                quiz_result = None
             if quiz_result:
                 question_type = quiz_result.get("questionType", "multiple_choice")
                 print(
@@ -162,7 +170,11 @@ async def run(url: str, config: Config) -> None:
                 options = quiz_data.get("options", [])
 
                 if not options:
-                    print("[trainee] Quiz detected but no options found — waiting...")
+                    quiz_misses += 1
+                    print(
+                        "[trainee] Quiz detected but no options found — ignoring "
+                        f"this detection ({quiz_misses}/{config.max_quiz_misses})."
+                    )
                     await asyncio.sleep(config.screenshot_interval)
                     continue
 
@@ -173,9 +185,15 @@ async def run(url: str, config: Config) -> None:
                     continue
                 solved = await solve_and_click(backend, quiz_data, accumulator, vlm, b64, loop)
                 if solved:
+                    quiz_misses = 0
                     print(f"[trainee] Quiz answered. Waiting {config.post_quiz_wait}s...")
                     await asyncio.sleep(config.post_quiz_wait)
                 else:
+                    quiz_misses += 1
+                    print(
+                        "[trainee] Quiz not answered — ignoring this detection "
+                        f"({quiz_misses}/{config.max_quiz_misses})."
+                    )
                     await asyncio.sleep(config.screenshot_interval)
                 continue
 
@@ -195,6 +213,7 @@ async def run(url: str, config: Config) -> None:
             if advanced:
                 print("[trainee] Advanced to next page.")
                 last_b64 = None  # Reset duplicate detection after navigation
+                quiz_misses = 0  # A new page deserves a fresh look
                 await asyncio.sleep(1.5)
             else:
                 print("[trainee] No navigation button found — waiting...")

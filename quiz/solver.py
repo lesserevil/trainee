@@ -114,5 +114,6 @@ async def _solve_free_text(
     print(f"[solver] VLM free-text answer: {answer}")
 
     await backend.type_answer(inputs[0], answer)
-    await backend.submit()
-    return True
+    # Report what actually happened: a page with no submit control is usually a
+    # false positive, and claiming success would loop on it forever.
+    return await backend.submit()

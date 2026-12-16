@@ -81,6 +81,12 @@ class ExtensionBackend:
         tabs = listing.get("tabs") or []
         wanted_host = urlparse(url).netloc
 
+        # A frame can outlive its tab (closed window, or an extension that
+        # reconnected after a browser restart); only trust live tabs.
+        live_tabs = {tab.get("tabId") for tab in tabs if tab.get("tabId") is not None}
+        if live_tabs:
+            frames = [frame for frame in frames if frame.get("tabId") in live_tabs]
+
         # Prefer a tab that already runs the content script, then any open tab,
         # then the active tab. The worker injects the content script on demand.
         candidates: list[dict] = []

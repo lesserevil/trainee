@@ -219,6 +219,78 @@
     element.dispatchEvent(new Event("change", { bubbles: true }));
   }
 
+  const CODE_LIKE =
+    /(var\s+[A-Za-z_$]+\s*=|function\s*[A-Za-z_$]*\s*\(|=>\s*\{|document\.|window\.)/;
+  const SEARCH_LIKE =
+    /(search|query|filter|find|lookup|email|password|login|signin|username)/i;
+  const QUIZ_HINT = /(quiz|question|h5p|scorm|assessment|survey|exam|answer)/i;
+  const MAX_QUESTION_CHARS = 400;
+
+  // innerText (not textContent) so inline <script>/<style> source never leaks
+  // into a question, and anything that still looks like code is rejected.
+  function cleanText(element) {
+    if (!element) return "";
+    let raw = "";
+    try {
+      raw = (element.innerText || "").trim();
+    } catch (error) {
+      raw = "";
+    }
+    if (!raw) return "";
+    if (CODE_LIKE.test(raw)) return "";
+    if (raw.length > MAX_QUESTION_CHARS) raw = raw.slice(0, MAX_QUESTION_CHARS);
+    return raw;
+  }
+
+  function descriptor(element) {
+    return [
+      element.getAttribute("type"),
+      element.getAttribute("name"),
+      element.id,
+      element.getAttribute("placeholder"),
+      element.getAttribute("aria-label"),
+      typeof element.className === "string" ? element.className : "",
+    ]
+      .filter((value) => typeof value === "string" && value.length > 0)
+      .join(" ");
+  }
+
+  function isSearchLike(element) {
+    const type = (element.getAttribute("type") || "").toLowerCase();
+    if (type === "search") return true;
+    return SEARCH_LIKE.test(descriptor(element));
+  }
+
+  function quizAncestor(element) {
+    let node = element.parentElement;
+    for (let depth = 0; depth < 4 && node; depth += 1) {
+      const hint = `${node.id || ""} ${
+        typeof node.className === "string" ? node.className : ""
+      }`;
+      if (QUIZ_HINT.test(hint)) return true;
+      node = node.parentElement;
+    }
+    return false;
+  }
+
+  function formWithSubmit(element) {
+    const form = element.closest("form");
+    if (!form) return false;
+    return Boolean(
+      form.querySelector("button, input[type='submit'], input[type='button']"),
+    );
+  }
+
+  function visibleMatches(selector) {
+    let nodes;
+    try {
+      nodes = Array.from(document.querySelectorAll(selector));
+    } catch (error) {
+      return [];
+    }
+    return nodes.filter(isVisible);
+  }
+
   function findQuestionText() {
     for (const selector of QUESTION_SELECTORS) {
       let element;
@@ -227,8 +299,7 @@
       } catch (error) {
         continue;
       }
-      if (!element) continue;
-      const text = (element.textContent || "").trim();
+      const text = cleanText(element);
       if (text.length > 10) return text;
     }
     const inputs = document.querySelectorAll(
@@ -237,10 +308,8 @@
     if (inputs.length === 0) return "";
     let element = inputs[0].parentElement;
     while (element) {
-      const previous = element.previousElementSibling;
-      if (previous && (previous.textContent || "").trim().length > 10) {
-        return previous.textContent.trim();
-      }
+      const text = cleanText(element.previousElementSibling);
+      if (text.length > 10) return text;
       element = element.parentElement;
     }
     return "";
@@ -251,47 +320,49 @@
       const explicit = document.querySelector(
         `label[for="${window.CSS.escape(input.id)}"]`,
       );
-      if (explicit) return (explicit.textContent || "").trim();
+      if (explicit) return cleanText(explicit);
     }
     const ancestor = input.closest("label");
-    if (ancestor) return (ancestor.textContent || "").trim();
+    if (ancestor) return cleanText(ancestor);
     return "";
   }
 
   // ------------------------------------------------------------------ queries
 
+  // Detection is deliberately conservative: a page-wide search box, a
+  // "remember me" checkbox, or a hidden CSRF field is not a quiz. The same
+  // rules live in quiz/detector.py so both drivers agree.
   function detectQuiz() {
     for (const selector of QUIZ_SELECTORS) {
-      let nodes;
-      try {
-        nodes = document.querySelectorAll(selector);
-      } catch (error) {
+      const options = visibleMatches(selector);
+      if (options.length < 2) continue;
+      const names = options.map((element) => element.getAttribute("name"));
+      const grouped = names.every(Boolean) && new Set(names).size === 1;
+      if (!grouped && !quizAncestor(options[0]) && !formWithSubmit(options[0])) {
         continue;
       }
-      if (nodes.length > 0) {
-        return {
-          detected: true,
-          selector,
-          count: nodes.length,
-          questionType: "multiple_choice",
-        };
-      }
+      return {
+        detected: true,
+        selector,
+        count: options.length,
+        questionType: "multiple_choice",
+      };
     }
     for (const selector of FREE_TEXT_SELECTORS) {
-      let nodes;
-      try {
-        nodes = document.querySelectorAll(selector);
-      } catch (error) {
-        continue;
-      }
-      if (nodes.length > 0) {
-        return {
-          detected: true,
-          selector,
-          count: nodes.length,
-          questionType: "free_text",
-        };
-      }
+      const fields = visibleMatches(selector).filter(
+        (element) => !isSearchLike(element),
+      );
+      if (fields.length === 0) continue;
+      const plausible = fields.filter(
+        (element) => quizAncestor(element) || formWithSubmit(element),
+      );
+      if (plausible.length === 0) continue;
+      return {
+        detected: true,
+        selector,
+        count: plausible.length,
+        questionType: "free_text",
+      };
     }
     return null;
   }
@@ -300,9 +371,7 @@
     const questionText = findQuestionText();
     const options = [];
 
-    const inputs = Array.from(
-      document.querySelectorAll("input[type='radio'], input[type='checkbox']"),
-    );
+    const inputs = visibleMatches("input[type='radio'], input[type='checkbox']");
     for (const input of inputs) {
       options.push({
         id: input.id || "",
@@ -315,36 +384,30 @@
     }
 
     if (options.length === 0) {
-      const ariaOptions = Array.from(
-        document.querySelectorAll("[role='radio'], [role='option'], [role='checkbox']"),
-      );
-      for (const element of ariaOptions) {
+      for (const element of visibleMatches(
+        "[role='radio'], [role='option'], [role='checkbox']",
+      )) {
+        const text = cleanText(element);
         options.push({
           id: element.id || "",
           name: "",
-          value:
-            element.getAttribute("data-value") ||
-            (element.textContent || "").trim(),
+          value: element.getAttribute("data-value") || text,
           inputType: "aria",
-          label: (element.textContent || "").trim(),
+          label: text,
           elementType: "aria",
         });
       }
     }
 
     if (options.length === 0) {
-      const buttons = Array.from(
-        document.querySelectorAll("li[data-answer], button[data-answer]"),
-      );
-      for (const element of buttons) {
+      for (const element of visibleMatches("li[data-answer], button[data-answer]")) {
+        const text = cleanText(element);
         options.push({
           id: element.id || "",
           name: "",
-          value:
-            element.getAttribute("data-answer") ||
-            (element.textContent || "").trim(),
+          value: element.getAttribute("data-answer") || text,
           inputType: "button",
-          label: (element.textContent || "").trim(),
+          label: text,
           elementType: "button",
         });
       }
@@ -353,12 +416,15 @@
     return { questionText, options, questionType: "multiple_choice" };
   }
 
+  // Search boxes, login fields, and hidden inputs are not answer fields.
   function extractFreeText() {
     const questionText = findQuestionText();
     const options = [];
 
     for (const selector of ["input[type='text']", "textarea"]) {
-      const inputs = Array.from(document.querySelectorAll(selector));
+      const inputs = visibleMatches(selector).filter(
+        (element) => !isSearchLike(element),
+      );
       if (inputs.length === 0) continue;
       for (const input of inputs) {
         let label = labelFor(input);
@@ -366,7 +432,8 @@
         options.push({
           id: input.id || "",
           name: input.name || "",
-          inputType: input.tagName.toLowerCase() === "textarea" ? "textarea" : "text",
+          inputType:
+            input.tagName.toLowerCase() === "textarea" ? "textarea" : "text",
           selector: input.id ? `#${window.CSS.escape(input.id)}` : selector,
           label,
           elementType: "free_text",

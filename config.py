@@ -63,4 +63,5 @@ class Config:
     # Orchestration
     max_iterations: int = 500  # safety stop
     post_quiz_wait: float = 2.0  # seconds to wait after submitting an answer
+    max_quiz_misses: int = 3  # ignore a quiz detection after this many failures
     page_settle_timeout: int = 5000  # ms to wait for networkidle after navigation

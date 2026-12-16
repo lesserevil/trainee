@@ -44,6 +44,21 @@ QUIZ_PAGE = """<!doctype html>
 </body></html>
 """
 
+SEARCH_PAGE = """<!doctype html>
+<html><head><meta charset="utf-8"><title>Realize Your Potential: NVLearn</title></head>
+<body>
+  <header>
+    <form role="search" action="/search">
+      <input type="text" name="q" placeholder="Search this site">
+      <button type="submit">Go</button>
+    </form>
+  </header>
+  <h1>Realize Your Potential: NVLearn</h1>
+  <p>Introduction to Export Control for Technology</p>
+  <script>var _APP_PATH = '/'; var popupBlockCorpMsg = 'WARNING!';</script>
+</body></html>
+"""
+
 NEXT_PAGE = """<!doctype html>
 <html><head><meta charset="utf-8"><title>Module 2</title></head>
 <body>
@@ -89,6 +104,7 @@ class ExtensionRoundTripTest(unittest.IsolatedAsyncioTestCase):
         self.root = Path(self.page_dir.name)
         (self.root / "quiz.html").write_text(QUIZ_PAGE, encoding="utf-8")
         (self.root / "next.html").write_text(NEXT_PAGE, encoding="utf-8")
+        (self.root / "search.html").write_text(SEARCH_PAGE, encoding="utf-8")
 
         handler = functools.partial(_QuietHandler, directory=str(self.root))
         self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
@@ -167,6 +183,13 @@ class ExtensionRoundTripTest(unittest.IsolatedAsyncioTestCase):
 
         self.assertIsNotNone(jpeg)
         self.assertGreater(len(jpeg), 1000)
+
+    async def test_site_search_box_is_not_reported_as_a_quiz(self) -> None:
+        # The content script must apply the same conservative rules as
+        # quiz/detector.py: a page-wide search box is not a quiz.
+        await self.page.goto(f"{self.base_url}/search.html")
+
+        self.assertIsNone(await self.backend.detect_quiz())
 
     async def test_advance_clicks_the_next_control(self) -> None:
         await self.page.goto(f"{self.base_url}/next.html")

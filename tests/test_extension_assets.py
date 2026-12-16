@@ -75,6 +75,28 @@ class SelectorParityTest(unittest.TestCase):
             self.assertIn(selector, CONTENT_JS, f"missing submit selector: {selector}")
 
 
+class DetectionParityTest(unittest.TestCase):
+    """content.js must apply the same conservative detection rules as Python."""
+
+    def test_both_implementations_reject_script_source_as_question_text(self) -> None:
+        extractor = (REPO_ROOT / "quiz" / "extractor.py").read_text(encoding="utf-8")
+        detector = (REPO_ROOT / "quiz" / "detector.py").read_text(encoding="utf-8")
+
+        for source in (extractor, CONTENT_JS):
+            self.assertIn("innerText", source, "question text must use innerText")
+            self.assertIn("CODE_LIKE", source, "question text must reject code-like text")
+
+        for source in (detector, CONTENT_JS):
+            self.assertIn("SEARCH_LIKE", source, "detection must skip search-like fields")
+            self.assertIn("QUIZ_HINT", source, "detection must look for a quiz container")
+
+    def test_question_text_is_length_capped(self) -> None:
+        extractor = (REPO_ROOT / "quiz" / "extractor.py").read_text(encoding="utf-8")
+
+        for source in (extractor, CONTENT_JS):
+            self.assertIn("MAX_QUESTION_CHARS", source)
+
+
 class ProtocolParityTest(unittest.TestCase):
     def test_every_bridge_method_is_dispatched_by_the_worker(self) -> None:
         bridge_calls = set(re.findall(r'self\.bridge\.request\(\s*"([a-z_]+)"', BACKEND_SOURCE))
