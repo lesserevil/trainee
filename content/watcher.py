@@ -4,14 +4,11 @@ from __future__ import annotations
 
 import asyncio
 
-from playwright.async_api import Page
-
-from browser.screenshot import capture_base64_jpeg, is_duplicate_frame
-from browser.video_probe import get_video_state
+from browser.screenshot import is_duplicate_frame
 
 
 async def capture_content_frame(
-    page: Page,
+    backend,
     vlm,
     accumulator,
     last_b64: str | None,
@@ -21,9 +18,11 @@ async def capture_content_frame(
     Capture one screenshot, skip if it's a near-duplicate of the previous frame,
     describe it with the VLM, and add it to the accumulator.
 
+    `backend` is any object satisfying browser.backend.PageBackend.
+
     Returns the base64 of the captured frame (for duplicate detection next round).
     """
-    b64 = await capture_base64_jpeg(page)
+    b64 = await backend.capture_jpeg()
     if b64 is None:
         return last_b64  # Page unavailable (tab closed/navigated away)
 
@@ -42,12 +41,12 @@ async def capture_content_frame(
     return b64
 
 
-async def is_content_active(page: Page) -> bool:
+async def is_content_active(backend) -> bool:
     """
     Returns True if a video is actively playing on the current page.
     Used to decide whether to keep capturing frames or move on.
     """
-    state = await get_video_state(page)
+    state = await backend.video_state()
     if state is None:
         return False
     return not state["paused"] and not state["ended"]

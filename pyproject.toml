@@ -14,6 +14,7 @@ dependencies = [
     "imagehash>=4.3.0",
     # Numpy (used by audio)
     "numpy>=1.26.0",
+    "websockets>=16.0",
 ]
 
 [project.optional-dependencies]

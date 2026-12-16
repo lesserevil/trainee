@@ -6,6 +6,7 @@ operating guide for this project.
 ## Current Docs
 
 - [Project quick start and troubleshooting](../README.md)
+- [Extension driver for managed browsers](extension-driver.md)
 
 ## Important Setup Notes
 

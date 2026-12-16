@@ -5287,6 +5287,7 @@ dependencies = [
     { name = "openai" },
     { name = "pillow" },
     { name = "playwright" },
+    { name = "websockets" },
 ]
 
 [package.optional-dependencies]
@@ -5330,6 +5331,7 @@ requires-dist = [
     { name = "transformers", marker = "extra == 'mlx'", specifier = ">=4.45.0" },
     { name = "transformers", marker = "extra == 'vllm'", specifier = ">=4.45.0" },
     { name = "vllm", marker = "extra == 'vllm'", specifier = ">=0.6.1" },
+    { name = "websockets", specifier = ">=16.0" },
 ]
 provides-extras = ["mlx", "vllm", "audio", "all"]
 

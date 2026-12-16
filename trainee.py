@@ -16,23 +16,20 @@ import asyncio
 from datetime import datetime, timezone
 from pathlib import Path
 
-from browser.controller import BrowserController
-from browser.navigator import try_advance_page
-from browser.screenshot import capture_base64_jpeg
-from browser.video_probe import get_video_state
+from browser.backend import create_backend
 from config import (
     Config,
+    DEFAULT_DRIVER,
+    DEFAULT_EXTENSION_PORT,
     DEFAULT_MODEL_ID,
     DEFAULT_NVIDIA_API_BASE_URL,
     DEFAULT_NVIDIA_API_KEY_ENV,
     DEFAULT_WHISPER_MODEL_SIZE,
 )
-from content.watcher import capture_content_frame, is_content_active
+from content.watcher import capture_content_frame
 from content.audio_capture import check_audio_setup
 from context.accumulator import ContextAccumulator
 from model.vlm import VisionModel
-from quiz.detector import detect_quiz
-from quiz.extractor import extract_quiz
 from quiz.solver import solve_and_click
 
 
@@ -88,9 +85,9 @@ async def run(url: str, config: Config) -> None:
         nvidia_max_tokens=config.nvidia_max_tokens,
     )
 
-    # 3. Start browser
-    browser = BrowserController(config)
-    await browser.start(url)
+    # 3. Start the page driver (own browser, or an already-running managed one)
+    backend = create_backend(config)
+    await backend.start(url)
 
     # Pause so the user can log in, accept terms, or navigate to the right page
     print("\n" + "=" * 60)
@@ -142,7 +139,6 @@ async def run(url: str, config: Config) -> None:
     try:
         while iteration < config.max_iterations:
             iteration += 1
-            page = browser.page  # Always use the current active window
 
             # --- Drain audio queue ---
             if audio_capture and transcriber:
@@ -155,12 +151,11 @@ async def run(url: str, config: Config) -> None:
                         accumulator.add_transcript(text)
 
             # --- Check for quiz ---
-            quiz_result = await detect_quiz(page)
+            quiz_result = await backend.detect_quiz()
             if quiz_result:
                 question_type = quiz_result.get("questionType", "multiple_choice")
                 print(f"\n[trainee] Quiz detected ({quiz_result['selector']}, type={question_type})")
-                frame = quiz_result["frame"]
-                quiz_data = await extract_quiz(frame, question_type)
+                quiz_data = await backend.extract_quiz(question_type)
 
                 question = quiz_data.get("questionText", "")
                 options = quiz_data.get("options", [])
@@ -170,13 +165,13 @@ async def run(url: str, config: Config) -> None:
                     await asyncio.sleep(config.screenshot_interval)
                     continue
 
-                b64 = await capture_base64_jpeg(page, config.screenshot_quality)
+                b64 = await backend.capture_jpeg(config.screenshot_quality)
                 if b64 is None:
                     print("[trainee] Could not screenshot quiz page — waiting...")
                     await asyncio.sleep(config.screenshot_interval)
                     continue
                 solved = await solve_and_click(
-                    frame, quiz_data, accumulator, vlm, b64, loop
+                    backend, quiz_data, accumulator, vlm, b64, loop
                 )
                 if solved:
                     print(f"[trainee] Quiz answered. Waiting {config.post_quiz_wait}s...")
@@ -186,22 +181,22 @@ async def run(url: str, config: Config) -> None:
                 continue
 
             # --- Watch content (video or slides) ---
-            video_state = await get_video_state(page)
+            video_state = await backend.video_state()
 
             if video_state and not video_state["paused"] and not video_state["ended"]:
                 # Video is actively playing
                 last_b64 = await capture_content_frame(
-                    page, vlm, accumulator, last_b64, loop
+                    backend, vlm, accumulator, last_b64, loop
                 )
                 await asyncio.sleep(config.screenshot_interval)
                 continue
 
             # Slides / text / paused video — capture once then try to advance
             last_b64 = await capture_content_frame(
-                page, vlm, accumulator, last_b64, loop
+                backend, vlm, accumulator, last_b64, loop
             )
 
-            advanced = await try_advance_page(page)
+            advanced = await backend.advance()
             if advanced:
                 print("[trainee] Advanced to next page.")
                 last_b64 = None  # Reset duplicate detection after navigation
@@ -224,7 +219,7 @@ async def run(url: str, config: Config) -> None:
         accumulator.mark_finished(session_status)
         if audio_capture:
             audio_capture.stop()
-        await browser.stop()
+        await backend.stop()
 
     # Print final accumulated context
     print("\n" + "=" * 60)
@@ -267,6 +262,21 @@ def main() -> None:
     parser.add_argument(
         "--headless", action="store_true",
         help="Run browser in headless mode (may break some LMS platforms)",
+    )
+    parser.add_argument(
+        "--driver", default=DEFAULT_DRIVER, choices=["playwright", "extension"],
+        help=(
+            "playwright launches its own browser; extension drives an "
+            "already-running browser through the trainee bridge extension"
+        ),
+    )
+    parser.add_argument(
+        "--extension-port", type=int, default=DEFAULT_EXTENSION_PORT,
+        help="Local port the extension connects back to",
+    )
+    parser.add_argument(
+        "--extension-timeout", type=float, default=300.0,
+        help="Seconds to wait for the extension to connect",
     )
     parser.add_argument(
         "--no-microsoft-sso", action="store_true",
@@ -314,6 +324,9 @@ def main() -> None:
         nvidia_api_base_url=args.api_base_url,
         nvidia_api_key_env=args.api_key_env,
         nvidia_max_tokens=args.api_max_tokens,
+        driver=args.driver,
+        extension_port=args.extension_port,
+        extension_connect_timeout=args.extension_timeout,
         use_audio=not args.no_audio,
         headless=args.headless,
         enable_microsoft_sso=not args.no_microsoft_sso,

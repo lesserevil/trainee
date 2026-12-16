@@ -1,0 +1,582 @@
+// trainee bridge — content script.
+//
+// Runs in every frame of every tab and answers DOM questions from the extension
+// service worker, which relays them to the trainee CLI over a local WebSocket.
+// Selector lists mirror quiz/detector.py, quiz/extractor.py and
+// browser/navigator.py; tests/test_extension_assets.py keeps them in sync.
+(() => {
+  "use strict";
+
+  const QUIZ_SELECTORS = [
+    // Standard HTML form controls
+    "input[type='radio']",
+    "input[type='checkbox']",
+    // ARIA roles
+    "[role='radio']",
+    "[role='radiogroup']",
+    "[role='checkbox']",
+    // Common LMS class patterns
+    ".quiz-question",
+    ".question-container",
+    ".mc-question",
+    ".answer-option",
+    ".quiz-answer",
+    // H5P
+    ".h5p-question",
+    ".h5p-mc-question",
+    ".h5p-question-content",
+    // SCORM generic
+    "#quiz",
+    ".scorm-quiz",
+    // Articulate Storyline
+    ".slide-object-radio",
+    // iSpring
+    ".ft-quiz",
+    // Button-based answer patterns
+    "button[data-answer]",
+    "li[data-answer]",
+  ];
+
+  const FREE_TEXT_SELECTORS = [
+    ".quiz-question input[type='text']",
+    ".question-container input[type='text']",
+    ".h5p-question input[type='text']",
+    ".h5p-question textarea",
+    ".h5p-text-input",
+    ".h5p-fill-in input",
+    ".ft-quiz input[type='text']",
+    ".ft-quiz textarea",
+    "input[type='text']", // broad fallback, tried last
+    "textarea",
+  ];
+
+  // Ordered from most-specific to broadest, mirroring browser/navigator.py.
+  const ADVANCE_SELECTORS = [
+    // Standard button elements
+    "button:has-text('Next')",
+    "button:has-text('Continue')",
+    "button:has-text('Proceed')",
+    "button:has-text('Next Page')",
+    "button:has-text('Next Slide')",
+    "button:has-text('Next Module')",
+    "button:has-text('Go to Next')",
+    // Anchor links used as buttons
+    "a:has-text('Next')",
+    "a:has-text('Continue')",
+    // ARIA role=button elements (common in JS-heavy LMSes)
+    "[role='button']:has-text('Next')",
+    "[role='button']:has-text('Continue')",
+    "[role='button']:has-text('Proceed')",
+    // Input-type buttons
+    "input[type='button'][value='Next']",
+    "input[type='button'][value='Continue']",
+    // ARIA labels (exact match)
+    "[aria-label='Next']",
+    "[aria-label='Continue']",
+    // Title attributes
+    "[title='Next']",
+    "[title='Continue']",
+    // Class/ID patterns
+    ".next-button",
+    ".btn-next",
+    ".course-next",
+    "[data-action='next']",
+    "[data-action='continue']",
+    // Articulate Storyline
+    ".slide-object-next",
+    // iSpring
+    ".ft-btn-next",
+    // Moodle
+    "#mod_scorm_navnext",
+    ".mod_scorm-display-inline a[title='Next']",
+  ];
+
+  const SUBMIT_SELECTORS = [
+    "button[type='submit']",
+    "input[type='submit']",
+    "button:has-text('Submit')",
+    "button:has-text('Check')",
+    "button:has-text('Check Answer')",
+    "button:has-text('Confirm')",
+    ".submit-button",
+    ".h5p-check-button",
+    "button:has-text('Next')",
+    ".btn-submit",
+    "[data-action='submit']",
+  ];
+
+  // The Playwright selector engine understands :has-text(); querySelectorAll
+  // does not. Advance and submit lists are therefore parsed into a base
+  // selector plus an optional text requirement.
+  const HAS_TEXT = /^(.*?):has-text\('(.+)'\)$/;
+
+  const QUESTION_SELECTORS = [
+    ".question-text",
+    ".h5p-question-content",
+    ".quiz-question-text",
+    ".question h2",
+    ".question h3",
+    ".question p",
+    "legend",
+    "[role='heading']",
+    "h2",
+    "h3",
+    "p.question",
+    ".question-stem",
+    ".stem",
+  ];
+
+  const PING_INTERVAL_MS = 20000;
+  const RECONNECT_MS = 2000;
+
+  let port = null;
+  let reconnectTimer = null;
+
+  // ---------------------------------------------------------------- utilities
+
+  function isVisible(element) {
+    if (!element || typeof element.getClientRects !== "function") return false;
+    if (element.getClientRects().length === 0) return false;
+    const style = window.getComputedStyle(element);
+    if (style.visibility === "hidden" || style.display === "none") return false;
+    if (style.opacity === "0") return false;
+    return true;
+  }
+
+  function isActionable(element) {
+    if (!isVisible(element)) return false;
+    if (element.disabled === true) return false;
+    if (element.getAttribute("aria-disabled") === "true") return false;
+    return true;
+  }
+
+  function parseSelector(selector) {
+    const match = HAS_TEXT.exec(selector);
+    if (!match) return { base: selector, text: null };
+    return { base: match[1] || "*", text: match[2] };
+  }
+
+  function textMatches(element, wanted) {
+    const haystack = (element.textContent || "").trim().toLowerCase();
+    return haystack.includes(wanted.trim().toLowerCase());
+  }
+
+  function queryAll(selector) {
+    const { base, text } = parseSelector(selector);
+    let nodes;
+    try {
+      nodes = Array.from(document.querySelectorAll(base));
+    } catch (error) {
+      return [];
+    }
+    if (text === null) return nodes;
+    return nodes.filter((node) => textMatches(node, text));
+  }
+
+  function firstActionable(selector) {
+    for (const node of queryAll(selector)) {
+      if (isActionable(node)) return node;
+    }
+    return null;
+  }
+
+  function clickByText(text) {
+    const wanted = text.trim().toLowerCase();
+    const candidates = Array.from(
+      document.querySelectorAll(
+        "label, button, a, li, [role='radio'], [role='option'], [role='checkbox'], [role='button']",
+      ),
+    );
+    const exact = candidates.find(
+      (node) => (node.textContent || "").trim().toLowerCase() === wanted,
+    );
+    if (exact && isActionable(exact)) return exact;
+    const partial = candidates.find(
+      (node) =>
+        (node.textContent || "").trim().toLowerCase().includes(wanted) &&
+        isActionable(node),
+    );
+    return partial || null;
+  }
+
+  function setNativeValue(element, text) {
+    const prototype =
+      element.tagName === "TEXTAREA"
+        ? window.HTMLTextAreaElement.prototype
+        : window.HTMLInputElement.prototype;
+    const descriptor = Object.getOwnPropertyDescriptor(prototype, "value");
+    if (descriptor && descriptor.set) {
+      descriptor.set.call(element, text);
+    } else {
+      element.value = text;
+    }
+    element.dispatchEvent(new Event("input", { bubbles: true }));
+    element.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+
+  function findQuestionText() {
+    for (const selector of QUESTION_SELECTORS) {
+      let element;
+      try {
+        element = document.querySelector(selector);
+      } catch (error) {
+        continue;
+      }
+      if (!element) continue;
+      const text = (element.textContent || "").trim();
+      if (text.length > 10) return text;
+    }
+    const inputs = document.querySelectorAll(
+      "input[type='radio'], input[type='checkbox'], input[type='text'], textarea",
+    );
+    if (inputs.length === 0) return "";
+    let element = inputs[0].parentElement;
+    while (element) {
+      const previous = element.previousElementSibling;
+      if (previous && (previous.textContent || "").trim().length > 10) {
+        return previous.textContent.trim();
+      }
+      element = element.parentElement;
+    }
+    return "";
+  }
+
+  function labelFor(input) {
+    if (input.id) {
+      const explicit = document.querySelector(
+        `label[for="${window.CSS.escape(input.id)}"]`,
+      );
+      if (explicit) return (explicit.textContent || "").trim();
+    }
+    const ancestor = input.closest("label");
+    if (ancestor) return (ancestor.textContent || "").trim();
+    return "";
+  }
+
+  // ------------------------------------------------------------------ queries
+
+  function detectQuiz() {
+    for (const selector of QUIZ_SELECTORS) {
+      let nodes;
+      try {
+        nodes = document.querySelectorAll(selector);
+      } catch (error) {
+        continue;
+      }
+      if (nodes.length > 0) {
+        return {
+          detected: true,
+          selector,
+          count: nodes.length,
+          questionType: "multiple_choice",
+        };
+      }
+    }
+    for (const selector of FREE_TEXT_SELECTORS) {
+      let nodes;
+      try {
+        nodes = document.querySelectorAll(selector);
+      } catch (error) {
+        continue;
+      }
+      if (nodes.length > 0) {
+        return {
+          detected: true,
+          selector,
+          count: nodes.length,
+          questionType: "free_text",
+        };
+      }
+    }
+    return null;
+  }
+
+  function extractMultipleChoice() {
+    const questionText = findQuestionText();
+    const options = [];
+
+    const inputs = Array.from(
+      document.querySelectorAll("input[type='radio'], input[type='checkbox']"),
+    );
+    for (const input of inputs) {
+      options.push({
+        id: input.id || "",
+        name: input.name || "",
+        value: input.value || "",
+        inputType: input.type,
+        label: labelFor(input),
+        elementType: "input",
+      });
+    }
+
+    if (options.length === 0) {
+      const ariaOptions = Array.from(
+        document.querySelectorAll("[role='radio'], [role='option'], [role='checkbox']"),
+      );
+      for (const element of ariaOptions) {
+        options.push({
+          id: element.id || "",
+          name: "",
+          value:
+            element.getAttribute("data-value") ||
+            (element.textContent || "").trim(),
+          inputType: "aria",
+          label: (element.textContent || "").trim(),
+          elementType: "aria",
+        });
+      }
+    }
+
+    if (options.length === 0) {
+      const buttons = Array.from(
+        document.querySelectorAll("li[data-answer], button[data-answer]"),
+      );
+      for (const element of buttons) {
+        options.push({
+          id: element.id || "",
+          name: "",
+          value:
+            element.getAttribute("data-answer") ||
+            (element.textContent || "").trim(),
+          inputType: "button",
+          label: (element.textContent || "").trim(),
+          elementType: "button",
+        });
+      }
+    }
+
+    return { questionText, options, questionType: "multiple_choice" };
+  }
+
+  function extractFreeText() {
+    const questionText = findQuestionText();
+    const options = [];
+
+    for (const selector of ["input[type='text']", "textarea"]) {
+      const inputs = Array.from(document.querySelectorAll(selector));
+      if (inputs.length === 0) continue;
+      for (const input of inputs) {
+        let label = labelFor(input);
+        if (!label && input.placeholder) label = input.placeholder;
+        options.push({
+          id: input.id || "",
+          name: input.name || "",
+          inputType: input.tagName.toLowerCase() === "textarea" ? "textarea" : "text",
+          selector: input.id ? `#${window.CSS.escape(input.id)}` : selector,
+          label,
+          elementType: "free_text",
+        });
+      }
+      break;
+    }
+
+    return { questionText, options, questionType: "free_text" };
+  }
+
+  function videoState() {
+    const videos = Array.from(document.querySelectorAll("video"));
+    if (videos.length === 0) return null;
+    const video = videos[0];
+    return {
+      currentTime: video.currentTime,
+      duration: video.duration || 0,
+      paused: video.paused,
+      ended: video.ended,
+      readyState: video.readyState,
+      hasSrc: Boolean(video.src || video.querySelector("source")),
+    };
+  }
+
+  // ------------------------------------------------------------------ actions
+
+  function advance() {
+    for (const selector of ADVANCE_SELECTORS) {
+      const target = firstActionable(selector);
+      if (target) {
+        target.click();
+        return { clicked: true, selector };
+      }
+    }
+    return { clicked: false, selector: null };
+  }
+
+  function submit() {
+    for (const selector of SUBMIT_SELECTORS) {
+      const target = firstActionable(selector);
+      if (target) {
+        target.click();
+        return { clicked: true, selector };
+      }
+    }
+    return { clicked: false, selector: null };
+  }
+
+  function clickOption(option) {
+    const elementType = option.elementType || "input";
+    const inputType = option.inputType || "radio";
+    const id = option.id || "";
+    const label = (option.label || "").trim();
+
+    if (elementType === "input" && (inputType === "radio" || inputType === "checkbox")) {
+      if (id) {
+        const explicit = document.querySelector(
+          `label[for="${window.CSS.escape(id)}"]`,
+        );
+        if (explicit) {
+          explicit.click();
+          return { ok: true, via: "label" };
+        }
+        const input = document.getElementById(id);
+        if (input) {
+          input.click();
+          return { ok: true, via: "input" };
+        }
+      }
+      if (label) {
+        const byText = clickByText(label);
+        if (byText) {
+          byText.click();
+          return { ok: true, via: "text" };
+        }
+      }
+      return { ok: false, error: "option element not found" };
+    }
+
+    if (id) {
+      const element = document.getElementById(id);
+      if (element) {
+        element.click();
+        return { ok: true, via: "id" };
+      }
+    }
+    if (label) {
+      const byText = clickByText(label);
+      if (byText) {
+        byText.click();
+        return { ok: true, via: "text" };
+      }
+    }
+    return { ok: false, error: "option element not found" };
+  }
+
+  function typeAnswer(option, text) {
+    const id = option.id || "";
+    const selector = option.selector || "";
+    let element = null;
+    if (id) element = document.getElementById(id);
+    if (!element && selector) {
+      try {
+        element = document.querySelector(selector);
+      } catch (error) {
+        element = null;
+      }
+    }
+    if (!element && option.label) {
+      const byText = clickByText(option.label);
+      if (byText && /^(INPUT|TEXTAREA)$/.test(byText.tagName)) element = byText;
+    }
+    if (!element) return { ok: false, error: "text field not found" };
+
+    element.focus();
+    setNativeValue(element, text);
+    return { ok: true, via: id ? "id" : "selector" };
+  }
+
+  // ---------------------------------------------------------------- messaging
+
+  const HANDLERS = {
+    detect_quiz: () => detectQuiz(),
+    extract_quiz: (params) =>
+      params.questionType === "free_text" ? extractFreeText() : extractMultipleChoice(),
+    video_state: () => videoState(),
+    advance: () => advance(),
+    submit: () => submit(),
+    click_option: (params) => clickOption(params.option || {}),
+    type_answer: (params) => typeAnswer(params.option || {}, params.text || ""),
+    probe: () => ({
+      top: window === window.top,
+      url: location.href,
+      title: document.title,
+      frames: window.frames.length,
+    }),
+  };
+
+  function handle(message) {
+    const handler = HANDLERS[message.method];
+    if (!handler) {
+      return Promise.resolve({ ok: false, error: `unknown method: ${message.method}` });
+    }
+    try {
+      return Promise.resolve(handler(message.params || {})).then(
+        (result) => ({ ok: true, result }),
+        (error) => ({ ok: false, error: String((error && error.message) || error) }),
+      );
+    } catch (error) {
+      return Promise.resolve({ ok: false, error: String((error && error.message) || error) });
+    }
+  }
+
+  function scheduleReconnect() {
+    if (reconnectTimer !== null) return;
+    reconnectTimer = window.setTimeout(() => {
+      reconnectTimer = null;
+      connect();
+    }, RECONNECT_MS);
+  }
+
+  function connect() {
+    try {
+      port = chrome.runtime.connect({ name: "trainee-frame" });
+    } catch (error) {
+      port = null;
+      scheduleReconnect();
+      return;
+    }
+
+    port.onMessage.addListener((message) => {
+      if (!message || message.type !== "call") return;
+      handle(message).then((reply) => {
+        try {
+          port.postMessage({
+            type: "result",
+            id: message.id,
+            ok: reply.ok,
+            result: reply.result,
+            error: reply.error,
+          });
+        } catch (error) {
+          // Port closed mid-flight; the worker will time the call out.
+        }
+      });
+    });
+
+    port.onDisconnect.addListener(() => {
+      port = null;
+      scheduleReconnect();
+    });
+
+    try {
+      port.postMessage({
+        type: "register",
+        url: location.href,
+        title: document.title,
+        top: window === window.top,
+      });
+    } catch (error) {
+      port = null;
+      scheduleReconnect();
+    }
+  }
+
+  window.setInterval(() => {
+    if (!port) return;
+    try {
+      port.postMessage({ type: "ping" });
+    } catch (error) {
+      port = null;
+      scheduleReconnect();
+    }
+  }, PING_INTERVAL_MS);
+
+  connect();
+})();

@@ -108,6 +108,9 @@ python trainee.py --url "https://example.com/course/module1" --no-audio
 # Write the knowledge base to a specific file
 python trainee.py --url "https://example.com/course/module1" \
   --knowledge-file knowledge/compliance-course.md
+
+# Drive a browser you already have open in a managed/extensions-only browser
+python trainee.py --url "https://example.com/course/module1" --driver extension
 ```
 
 `--no-audio` is useful for checking browser automation or model setup, but it is
@@ -126,8 +129,11 @@ agent uses to answer quizzes.
 | `--api-max-tokens` | `1024` | Maximum response tokens for hosted model calls |
 | `--interval` | `3.0` | Screenshot interval in seconds |
 | `--whisper-model` | `small` | Pre-downloaded Whisper model size |
-| `--headless` | `False` | Run browser in headless mode |
-| `--no-microsoft-sso` | `False` | Disable Microsoft SSO extension setup |
+| `--driver` | `playwright` | `playwright` launches its own browser; `extension` drives an already-running browser through the trainee bridge extension. See [docs/extension-driver.md](docs/extension-driver.md) |
+| `--extension-port` | `8917` | Local port the extension connects back to |
+| `--extension-timeout` | `300` | Seconds to wait for the extension to connect |
+| `--headless` | `False` | Run browser in headless mode (Playwright driver only) |
+| `--no-microsoft-sso` | `False` | Disable Microsoft SSO extension setup (Playwright driver only) |
 | `--max-iterations` | `500` | Safety limit on main loop iterations |
 | `--knowledge-dir` | `knowledge` | Directory for per-run Markdown knowledge base files |
 | `--knowledge-file` | unset | Write the run knowledge base to a specific Markdown file |
@@ -179,9 +185,27 @@ python trainee.py --url "https://example.com/course/module1" \
 `--backend auto` preserves the previous local hardware detection behavior: CUDA
 uses vLLM, Apple Silicon uses MLX, and other machines fall back to vLLM.
 
+## Managed Browsers
+
+Some hosts only allow one approved browser, and that browser refuses DevTools
+remote debugging and command-line extension loading. For those hosts use the
+extension driver: a small unpacked extension answers the same page questions
+over a local WebSocket, so no DevTools endpoint is needed.
+
+```bash
+# 1. In the approved browser: extensions page -> Developer mode -> Load unpacked -> extension/
+# 2. Open the course, then:
+trainee --url "https://example.com/course/module1" --driver extension
+```
+
+`trainee` prints the exact extension directory to load and waits for the
+extension to connect. Full setup, protocol, and limitations are in
+[docs/extension-driver.md](docs/extension-driver.md).
+
 ## How It Works
 
-1. Opens Chromium with a persistent browser profile.
+1. Opens Chromium with a persistent browser profile (or attaches to an
+already-running browser when `--driver extension` is used).
 2. Waits for you to log in and navigate to the course.
 3. Captures screenshots and system audio while course content plays.
 4. Transcribes audio with MLX Whisper on supported Apple Silicon systems,
