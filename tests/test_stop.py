@@ -1,9 +1,16 @@
 import asyncio
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
-from content.stop import DEFAULT_STOP_FILE, StopSignal
+from content.stop import DEFAULT_STOP_FILE, StopSignal, wait_for_start
+
+
+def _blocking_readline() -> str:
+    """Stand in for a terminal that has not been typed into yet."""
+    time.sleep(10)
+    return ""
 
 
 class StopSignalTest(unittest.IsolatedAsyncioTestCase):
@@ -67,6 +74,33 @@ class StopSignalTest(unittest.IsolatedAsyncioTestCase):
 
     def test_default_stop_file_name(self) -> None:
         self.assertEqual(StopSignal().stop_file, Path(DEFAULT_STOP_FILE))
+
+    async def test_start_proceeds_without_a_prompt(self) -> None:
+        self.assertTrue(await wait_for_start(StopSignal(self.stop_file), readline=None))
+
+    async def test_start_proceeds_when_enter_is_pressed(self) -> None:
+        signal = StopSignal(self.stop_file)
+
+        self.assertTrue(await wait_for_start(signal, readline=lambda: "\n", timeout=5.0))
+
+    async def test_stop_request_ends_the_wait_for_start(self) -> None:
+        signal = StopSignal(self.stop_file)
+        asyncio.get_running_loop().call_later(0.05, signal.request, "finished from the browser")
+
+        started = await wait_for_start(signal, readline=_blocking_readline, timeout=5.0)
+
+        self.assertFalse(started)
+        self.assertEqual(signal.reason, "finished from the browser")
+
+    async def test_stop_file_ends_the_wait_for_start(self) -> None:
+        signal = StopSignal(self.stop_file)
+        asyncio.get_running_loop().call_later(
+            0.05, lambda: self.stop_file.write_text("", encoding="utf-8")
+        )
+
+        started = await wait_for_start(signal, readline=_blocking_readline, timeout=5.0)
+
+        self.assertFalse(started)
 
     async def test_stdin_watcher_is_skipped_without_a_tty(self) -> None:
         signal = StopSignal(self.stop_file)

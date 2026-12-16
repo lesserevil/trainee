@@ -14,8 +14,54 @@ import asyncio
 import sys
 import threading
 from pathlib import Path
+from typing import Callable
 
 DEFAULT_STOP_FILE = ".trainee-stop"
+
+
+async def wait_for_start(
+    stop: "StopSignal",
+    readline: Callable[[], str] | None = None,
+    timeout: float = 86_400.0,
+) -> bool:
+    """Wait for the human to start the run, or for a stop request.
+
+    Returns True to proceed, False when a stop was requested first. Waiting at
+    the start prompt must not make the run unstoppable: the stop file and the
+    extension's Finish run button both end it here too.
+
+    ``readline`` defaults to stdin; pass a callable in tests, or None to skip
+    the prompt entirely (non-interactive runs).
+    """
+    if readline is None:
+        return True
+
+    loop = asyncio.get_running_loop()
+    started = asyncio.Event()
+
+    def _reader() -> None:
+        try:
+            readline()
+        except (OSError, ValueError):
+            pass
+        loop.call_soon_threadsafe(started.set)
+
+    threading.Thread(target=_reader, daemon=True, name="trainee-start").start()
+
+    start_task = asyncio.ensure_future(started.wait())
+    stop_task = asyncio.ensure_future(stop.wait(timeout))
+    try:
+        done, pending = await asyncio.wait(
+            {start_task, stop_task}, return_when=asyncio.FIRST_COMPLETED
+        )
+    finally:
+        for task in (start_task, stop_task):
+            if not task.done():
+                task.cancel()
+
+    if stop_task in done and stop_task.result():
+        return False
+    return True
 
 
 class StopSignal:

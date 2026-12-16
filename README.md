@@ -153,6 +153,7 @@ is left as it is.
 | **Press Enter** in the terminal running `trainee` | You are at the keyboard |
 | **Finish run** in the extension popup | You are working in the browser (`--driver extension`) |
 | `touch .trainee-stop` in the working directory | Scripted or remote sessions |
+| Any of the above while it waits at "Press Enter to start" | You started it and changed your mind |
 | `Ctrl+C` | Last resort; also works |
 
 The stop file is removed automatically when the run ends, so the next run is not

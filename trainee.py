@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -30,7 +31,7 @@ from config import (
 )
 from content.audio_capture import check_audio_setup
 from content.playback import ADVANCE, playback_progress
-from content.stop import DEFAULT_STOP_FILE, StopSignal
+from content.stop import DEFAULT_STOP_FILE, StopSignal, wait_for_start
 from content.watcher import capture_content_frame
 from context.accumulator import ContextAccumulator
 from model.vlm import VisionModel
@@ -104,7 +105,14 @@ async def run(url: str, config: Config) -> None:
     print("  Log in, accept any terms, and navigate to the start of the course.")
     print("  When you're ready for the AI to begin watching, press Enter here.")
     print("=" * 60)
-    await loop.run_in_executor(None, input, "  > Press Enter to start... ")
+    print("  > Press Enter to start... ")
+    interactive = sys.stdin is not None and sys.stdin.isatty()
+    started = await wait_for_start(stop, sys.stdin.readline if interactive else None)
+    if not started:
+        print(f"\n[trainee] Finishing before starting: {stop.reason}")
+        await backend.stop()
+        stop.cleanup()
+        return
     print()
     stop.watch_stdin(loop)
     print(
